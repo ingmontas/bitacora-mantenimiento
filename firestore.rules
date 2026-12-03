@@ -565,5 +565,89 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ultimo']);
       allow delete: if false;
     }
+    // ══════ Lubricación (29 nov 2026, v78) — SOLO BLOQUES NUEVOS ══════
+    // Rol LUBRICADOR: ve los mapas de lubricación y el catálogo de lubricantes.
+    // Para ver los nombres de las máquinas se le da lectura de /equipos con un bloque
+    // aparte (las reglas de arriba no se tocan: Firestore suma los permisos).
+    function esLubricador() { return tieneRol(['LUBRICADOR']); }
+    match /equipos/{id} { allow read: if esLubricador(); }
+    // /lubricantes/{id}: catálogo (NLGI, ISO VG, espesante, DIN 51825, gramos por copazo,
+    // color del símbolo). Lo ven mantenimiento y Lubricador; lo editan Encargado y Admin.
+    // No se borra: se desactiva (activo = false).
+    function lubricanteValido() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nombre', 'tipo', 'base', 'nlgi', 'isoVg', 'espesante', 'din', 'gCopazo', 'tempMax', 'fabricante', 'aditivos', 'color', 'activo',
+             'actualizadoPor', 'actualizadoPorUid', 'actualizadoEn'])
+        && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 80
+        && d.tipo in ['grasa', 'aceite']
+        && d.base in ['mineral', 'sintetico', 'semisintetico']
+        && d.nlgi in ['', '000', '00', '0', '1', '2', '3', '4', '5', '6']
+        && d.isoVg is int && d.isoVg >= 0 && d.isoVg <= 3200
+        && txtOk(d, 'espesante', 40) && txtOk(d, 'din', 20) && txtOk(d, 'fabricante', 60) && txtOk(d, 'aditivos', 120) && txtOk(d, 'actualizadoPor', 100)
+        && (d.gCopazo is int || d.gCopazo is float) && d.gCopazo >= 0 && d.gCopazo <= 100
+        && d.tempMax is int && d.tempMax >= -60 && d.tempMax <= 400
+        && d.color is string && d.color.matches('^#[0-9A-Fa-f]{6}$')
+        && d.activo is bool
+        && d.actualizadoPorUid == request.auth.uid && d.actualizadoEn == request.time;
+    }
+    match /lubricantes/{id} {
+      allow read: if esTecnicoOMas() || esLubricador();
+      allow create, update: if esEncargado() && lubricanteValido();
+      allow delete: if false;
+    }
+    // /lubricacion_mapas/{equipoId}: un documento por máquina con sus puntos (máx. 80;
+    // el contenido de cada punto lo valida la pantalla). fotoV = versión de la foto
+    // (0 = sin foto). Lo ven mantenimiento y Lubricador; lo editan Encargado y Admin. No se borra.
+    function mapaLubValido(id) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['equipoId', 'equipo', 'planta', 'area', 'fotoV', 'ver', 'rev', 'fecha', 'elaboro', 'reviso', 'aprobo', 'puntos',
+             'actualizadoPor', 'actualizadoPorUid', 'actualizadoEn'])
+        && d.equipoId == id && exists(/databases/$(database)/documents/equipos/$(id))
+        && txtOk(d, 'equipo', 100) && txtOk(d, 'planta', 80) && txtOk(d, 'area', 80)
+        && txtOk(d, 'elaboro', 80) && txtOk(d, 'reviso', 80) && txtOk(d, 'aprobo', 80) && txtOk(d, 'actualizadoPor', 100)
+        && d.fotoV is int && d.fotoV >= 0 && d.fotoV <= 1000000
+        // ver sube de 1 en 1: nadie sobrescribe un mapa con una copia vieja
+        && d.ver is int && d.ver == (resource == null ? 1 : resource.data.get('ver', 0) + 1)
+        && d.rev is int && d.rev >= 1 && d.rev <= 999
+        && d.fecha is string && d.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.puntos is list && d.puntos.size() <= 80
+        && d.actualizadoPorUid == request.auth.uid && d.actualizadoEn == request.time;
+    }
+    match /lubricacion_mapas/{id} {
+      allow read: if esTecnicoOMas() || esLubricador();
+      allow create, update: if esEncargado() && mapaLubValido(id);
+      allow delete: if false;
+    }
+    // /lubricacion_fotos/{equipoId}: la foto del mapa (JPEG en base64, máx. ~200 KB),
+    // aparte para que la lista de mapas no descargue fotos. data = '' quita la foto.
+    match /lubricacion_fotos/{id} {
+      allow read: if esTecnicoOMas() || esLubricador();
+      allow create, update: if esEncargado()
+        && request.resource.data.keys().hasOnly(['equipoId', 'data', 'actualizadoPor', 'actualizadoPorUid', 'actualizadoEn'])
+        && request.resource.data.equipoId == id && exists(/databases/$(database)/documents/equipos/$(id))
+        && request.resource.data.data is string && request.resource.data.data.size() <= 210000
+        && (request.resource.data.data == '' || request.resource.data.data.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'))
+        && txtOk(request.resource.data, 'actualizadoPor', 100)
+        && request.resource.data.actualizadoPorUid == request.auth.uid && request.resource.data.actualizadoEn == request.time;
+      allow delete: if false;
+    }
+
+    // ═════ (3 dic 2026, v79) Equipos críticos: plan de contingencia por equipo ═════
+    // Un documento por equipo (id = id del equipo): ¿es línea única?, qué
+    // alternativa hay si falla, el plan y el responsable. Lo ven los de
+    // mantenimiento; lo llenan el Encargado y el Administrador. No se borra.
+    match /contingencia/{id} {
+      allow read: if esTecnicoOMas();
+      allow create, update: if esEncargado()
+        && exists(/databases/$(database)/documents/equipos/$(id))
+        && request.resource.data.keys().hasOnly(['lineaUnica', 'alternativa', 'plan', 'responsable', 'por', 'porUid', 'en'])
+        && request.resource.data.lineaUnica is bool
+        && txtOk(request.resource.data, 'alternativa', 300)
+        && txtOk(request.resource.data, 'plan', 1000)
+        && txtOk(request.resource.data, 'responsable', 100)
+        && txtOk(request.resource.data, 'por', 100)
+        && request.resource.data.porUid == request.auth.uid && request.resource.data.en == request.time;
+      allow delete: if false;
+    }
   }
 }

@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="color-scheme" content="light dark"/>
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#0B2545"/>
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B131C"/>
+<link rel="manifest" href="manifest.json"/>
+<link rel="apple-touch-icon" href="icon-192.png"/>
+<title>Equipos críticos — Mantenimiento 2026</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="firebase-init.js"></script>
+<script src="icons.js"></script>
+<script src="i18n.js"></script>
+<script src="i18n-common.js"></script>
+<script src="i18n-shell.js"></script>
+<script src="i18n-criticos.js"></script>
+<script src="filtros.js"></script>
+<script src="criticidad.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="tema.css"/>
+<style>
+/* ═════════════════════════════════════════════════════════════════
+   EQUIPOS CRÍTICOS, PREVENTIVO Y REPUESTOS (3 dic 2026, v79)
+   Una sola pantalla con los 5 puntos de la tarea:
+     1) Equipos y su criticidad A/B/C (equipos.criticidad, criticidad.js)
+     2) Preventivo: frecuencia, último y próximo checklist de cada equipo
+        (equipos.checklistFrecuenciaDias / checklistUltimaFecha / checklistProximaFecha)
+     3) Repuestos de los equipos críticos: existencia, mínimo, máximo y
+        tiempo de entrega (equipos.repuestos[].te, campo NUEVO). Sin costos.
+     4) Averías: correctivos de los últimos 6 meses por equipo (lee /ots
+        con FECHA >= hace 6 meses solo al abrir Averías o Riesgos, o al exportar;
+        el cruce OT → equipo es el de la Hoja de vida: otsDelEquipo)
+     5) Riesgos y contingencia: ¿línea única?, alternativa y plan por equipo
+        (/contingencia/{equipoId}, colección NUEVA; editan Admin y Encargado)
+   Exporta las 5 hojas a Excel (fbExportar). No cambia ningún KPI.
+   ═════════════════════════════════════════════════════════════════ */
+#ec [hidden], .ec-form [hidden] { display: none !important; }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+#ec { max-width: 1200px; margin: 0 auto; padding: 14px 14px 110px; }
+.ec-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.ec-top h1 { font-size: 20px; margin: 0 auto 0 0; letter-spacing: -.01em; }
+.ec-sub { font-size: 13px; color: var(--color-muted); margin: 0 0 12px; }
+.ec-tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.ec-tabs button { min-height: 44px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: 600 14px var(--font-sans); cursor: pointer; }
+.ec-tabs button.on { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
+.ec-tabs button .k { font-family: var(--font-mono); opacity: .75; margin-right: 4px; }
+.ec-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+.ec-card h2 { font-size: 15px; margin: 0 0 10px; }
+.ec-card h2 small { display: block; font-weight: 500; font-size: 12.5px; color: var(--color-muted); margin-top: 2px; }
+.ec-note { font-size: 13px; color: var(--color-muted); line-height: 1.45; margin: 8px 0 0; }
+.ec-tiles { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-bottom: 12px; }
+@media (min-width: 900px) { .ec-tiles { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+.ec-tile { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 12px 14px; }
+.ec-tile .l { font-size: 12.5px; color: var(--color-muted); font-weight: 600; } .ec-tile .v { font: 600 24px var(--font-mono); margin-top: 2px; }
+.ec-tile .s { font-size: 12px; color: var(--color-muted); margin-top: 2px; }
+.ec-tile.bad .v { color: var(--color-danger); } .ec-tile.warn .v { color: var(--color-warning, #B45309); } .ec-tile.ok .v { color: var(--color-success); }
+.ec-filt { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; font-size: 13px; color: var(--color-muted); }
+.ec-filt button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: 600 13px var(--font-sans); cursor: pointer; }
+.ec-filt button.on { background: var(--color-text); color: var(--color-surface); border-color: var(--color-text); }
+.ec-scroll { overflow-x: auto; }
+.ec-tabla { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.ec-tabla th { text-align: left; font-size: 12px; color: var(--color-muted); padding: 6px 8px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.ec-tabla td { padding: 8px; border-bottom: 1px solid var(--color-border); vertical-align: middle; }
+.ec-tabla td.n, .ec-tabla th.n { text-align: right; white-space: nowrap; } .ec-tabla td.n { font-family: var(--font-mono); }
+.ec-tabla td.t { max-width: 320px; }
+.ec-tabla tr[data-eq] { cursor: pointer; }
+.ec-tabla tr[data-eq]:hover td { background: var(--color-surface-2, var(--color-bg)); }
+.ec-est { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ec-est.ok { background: var(--color-success-soft, #DCFCE7); color: var(--color-success); }
+.ec-est.bad { background: var(--color-danger-soft); color: var(--color-danger); }
+.ec-est.warn { background: var(--color-warning-soft, #FEF3C7); color: var(--color-warning, #B45309); }
+.ec-est.na { background: var(--color-surface-2, var(--color-bg)); color: var(--color-muted); }
+.ec-vacio { padding: 18px; text-align: center; color: var(--color-muted); font-size: 13.5px; }
+.ec-form label { display: block; font-size: 13px; font-weight: 600; color: var(--color-muted); margin: 12px 0 5px; }
+.ec-form input, .ec-form select, .ec-form textarea { width: 100%; box-sizing: border-box; min-height: 48px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-input-bg, var(--color-surface)); color: var(--color-text); font: 16px var(--font-sans); }
+.ec-form textarea { min-height: 90px; padding: 10px 12px; resize: vertical; }
+.ec-form .ec-acts { display: flex; gap: 8px; margin-top: 14px; } .ec-form .ec-acts .vt-btn { flex: 1 1 auto; }
+.ec-si { display: flex; gap: 8px; } .ec-si button { flex: 1; min-height: 44px; border-radius: var(--radius); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: 600 14px var(--font-sans); cursor: pointer; }
+.ec-si button.on { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
+@media print {
+  @page { size: landscape; margin: 10mm; }
+  body { background: #fff; color: #000; }
+  .vt-hdr, .vt-tabbar, .vt-side, .vt-fab, .ec-noprint { display: none !important; }
+  #ec { padding: 0; max-width: none; } .ec-card { border: 0; padding: 0; } .ec-tabla { font-size: 10.5px; }
+}
+</style>
+</head>
+<body>
+<main id="ec">
+  <div class="ec-top"><h1>Equipos críticos</h1>
+    <button type="button" class="vt-btn ec-noprint" id="ecPrint"><span data-icon="printer"></span>Imprimir</button>
+    <button type="button" class="vt-btn pri ec-noprint" id="ecExcel"><span data-icon="download"></span>Exportar a Excel</button></div>
+  <p class="ec-sub">Equipos críticos, mantenimiento preventivo y repuestos, en un solo lugar.</p>
+  <div class="ec-tiles" id="ecRes"></div>
+  <div class="ec-tabs ec-noprint" id="ecTabs">
+    <button type="button" data-t="equipos"><span class="k">1</span>Equipos</button>
+    <button type="button" data-t="prev"><span class="k">2</span>Preventivo</button>
+    <button type="button" data-t="rep"><span class="k">3</span>Repuestos</button>
+    <button type="button" data-t="aver"><span class="k">4</span>Averías</button>
+    <button type="button" data-t="ries"><span class="k">5</span>Riesgos y contingencia</button>
+  </div>
+  <div class="ec-filt ec-noprint" id="ecFilt"></div>
+  <section class="ec-card" id="ecVista"></section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => (typeof fbEsc === 'function' ? fbEsc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+const ic = (n, c) => (window.VTIcons ? VTIcons.icon(n, { cls: c || '' }) : '');
+const tx = s => (window.i18n && i18n.tx ? i18n.tx(s) : s);
+const toast = (m, t) => (window.vtToast ? vtToast(m, t) : alert(m));
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const yo = () => (window.currentUserRole && (window.currentUserRole.tecnico || window.currentUserRole.nombre || window.currentUserRole.email)) || '';
+const fechaLocal = fbFechaLocal, hoyF = fbHoy; // firebase-init.js
+const fmtF = f => /^\d{4}-\d{2}-\d{2}/.test(f || '') ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : '—';
+const num = (v, d) => (Math.round((+v || 0) * Math.pow(10, d || 0)) / Math.pow(10, d || 0)).toLocaleString('es-DO');
+const vacio = v => v == null || String(v).trim() === '';
+const diasEntre = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+const MESES_AVER = 6;                 // ventana de averías (meses)
+const MAX_ALT = 300, MAX_PLAN = 1000, MAX_RESP = 100; // firestore.rules /contingencia
+const NIV = ['A', 'B', 'C', 'N'];     // N = sin evaluar
+
+let EQUIPOS = [], EQ = new Map(), CONT = new Map(), OTS = null, OTS_ERR = '', OTS_CARGANDO = null;
+let VISTA = 'equipos', FCRIT = 'AB', EDITA = false, CONT_OK = false;
+
+const critDe = e => { const n = typeof fbCritNivel === 'function' ? fbCritNivel(e) : (e && e.criticidad); return ['A', 'B', 'C'].includes(n) ? n : 'N'; };
+const critBadge = n => n === 'N' ? `<span class="ec-est na">${esc(tx('Sin evaluar'))}</span>` : (typeof fbCritBadge === 'function' ? fbCritBadge(n) : `<b>${esc(n)}</b>`);
+const critTxt = n => n === 'N' ? tx('Sin evaluar') : n;
+const ordenCrit = (a, b) => NIV.indexOf(critDe(a)) - NIV.indexOf(critDe(b)) || String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true });
+const enFiltro = e => { const n = critDe(e); return FCRIT === 'todos' || (FCRIT === 'AB' ? (n === 'A' || n === 'B') : n === FCRIT); };
+const est = (cls, t) => `<span class="ec-est ${cls}">${esc(tx(t))}</span>`;
+
+// ── 2) Preventivo: las mismas reglas que Análisis (kpis.js calcCumplimiento), solo con los
+//    campos del equipo: próxima fecha guardada (o última + frecuencia si no hay próxima) y,
+//    por horómetro, horas desde el último servicio >= frecuencia en horas.
+const PREV = { ok: ['ok', 'Al día'], venc: ['bad', 'Vencido {n} días'], nunca: ['bad', 'Nunca hecho'], horas: ['bad', 'Vencido por horas ({h})'], sin: ['warn', 'Sin programa'] };
+function prevDe(e) {
+  const f = Number(e.checklistFrecuenciaDias) || 0, fh = Number(e.checklistFrecuenciaHoras) || 0;
+  const ult = String(e.checklistUltimaFecha || '').slice(0, 10);
+  if (!(f > 0) && !(fh > 0)) return { estado: 'sin', frec: '', ult, prox: '', dias: null, horas: '' };
+  const frec = [f > 0 ? tx('Cada {n} días').replace('{n}', num(f)) : '', fh > 0 ? tx('Cada {n} h').replace('{n}', num(fh)) : ''].filter(Boolean).join(' · ');
+  let estado = 'ok', prox = '', dias = null, horas = '';
+  if (f > 0) {
+    prox = String(e.checklistProximaFecha || '').slice(0, 10);
+    if (!prox) { const b = fbParseFecha(ult); if (b) { b.setDate(b.getDate() + f); prox = fechaLocal(b); } }
+    if (!fbParseFecha(prox)) { estado = 'nunca'; prox = ''; }
+    else { dias = diasEntre(prox, hoyF()); if (dias > 0) estado = 'venc'; }
+  }
+  if (fh > 0 && estado === 'ok') {
+    const h = (Number(e.horometroActual) || 0) - (Number(e.horometroUltimoService) || 0);
+    if (h >= fh) { estado = 'horas'; horas = num(h) + '/' + num(fh) + ' h'; }
+  }
+  return { estado, frec, ult, prox, dias, horas };
+}
+const prevTexto = p => tx(PREV[p.estado][1]).replace('{n}', p.dias).replace('{h}', p.horas);
+const prevEstado = p => `<span class="ec-est ${PREV[p.estado][0]}">${esc(prevTexto(p))}</span>`;
+
+// ── 3) Repuestos: sin costos (los técnicos no ven precios) ──
+const numOVacio = v => vacio(v) || isNaN(+v) ? null : +v;
+function repEstado(r) {
+  const q = numOVacio(r.q), min = numOVacio(r.min);
+  if (q == null) return { k: 'sin', t: 'Sin contar', cls: 'warn' };
+  if (min == null) return { k: 'nomin', t: 'Sin mínimo', cls: 'na' };
+  if (q < min) return { k: 'bajo', t: q === 0 ? 'Agotado' : 'Bajo mínimo', cls: 'bad' };
+  return { k: 'ok', t: 'OK', cls: 'ok' };
+}
+const repsDe = e => (Array.isArray(e.repuestos) ? e.repuestos : []).filter(r => r && !vacio(r.r));
+
+// ── 4) Averías: correctivos hechos de los últimos 6 meses ──
+function desdeAver() { const d = new Date(); d.setMonth(d.getMonth() - MESES_AVER); return fechaLocal(d); }
+async function cargarOts() {
+  if (OTS || OTS_CARGANDO) return OTS_CARGANDO;
+  OTS_CARGANDO = (async () => {
+    try {
+      const sn = await db.collection('ots').where('FECHA', '>=', desdeAver()).get();
+      // una OT repetida (mismo número) cuenta una sola vez, igual que en Análisis (filasDeDocsAn)
+      const vistos = new Set();
+      OTS = sn.docs.slice().sort((a, b) => a.id.localeCompare(b.id)).map(d => d.data()).filter(o => { const k = String(o.Title || '').trim(); if (!k) return true; if (vistos.has(k)) return false; vistos.add(k); return true; }).filter(o => String(o.TIPO_MANTENIMIENTO || '').toLowerCase() === 'correctivo'
+        && o.estado !== 'anulada' && o.importacionRota !== true
+        && !(['operador', 'checklist', 'qr'].includes(o.origen) && o.estado !== 'completada')
+        && (typeof fbEnNave !== 'function' || fbEnNave(o)));
+      OTS_ERR = '';
+    } catch (e) { OTS = null; OTS_ERR = e.message || String(e); console.warn('averías:', OTS_ERR); }
+    finally { OTS_CARGANDO = null; }
+  })();
+  return OTS_CARGANDO;
+}
+// Cruce OT → equipo con las reglas de la Hoja de vida (firebase-init.js otsDelEquipo):
+// equipoId, nombre del equipo o línea con el mismo nombre.
+function averias() {
+  const g = new Map(), usadas = new Set();
+  EQUIPOS.forEach(e => {
+    const l = otsDelEquipo(e, OTS || []); if (!l.length) return;
+    const x = { n: 0, min: 0, ult: '', falla: '' };
+    l.forEach(o => { usadas.add(o); x.n++; x.min += Number(o.TOTAL_MIN_MAQUINA) || 0;
+      const f = String(o.FECHA || '').slice(0, 10); if (f >= x.ult) { x.ult = f; x.falla = o.DESCRIPCION_FALLA || ''; } });
+    g.set(e.id, x);
+  });
+  return { g, sinEq: (OTS || []).filter(o => !usadas.has(o)).length };
+}
+const ordenAver = (x, y) => y.a.min - x.a.min || y.a.n - x.a.n;
+
+// ── 5) Riesgos: candidatos = A o B, o 3+ fallas, o más de 500 min parados (6 meses) ──
+const contDe = id => CONT.get(id) || null;
+function candidatos() {
+  const A = OTS ? averias().g : new Map();
+  return EQUIPOS.filter(e => { const n = critDe(e), a = A.get(e.id); return n === 'A' || n === 'B' || (a && (a.n >= 3 || a.min > 500)) || contDe(e.id); })
+    .map(e => ({ e, a: A.get(e.id) || { n: 0, min: 0 }, c: contDe(e.id) }))
+    .sort((x, y) => (critDe(x.e) === 'A' ? 0 : 1) - (critDe(y.e) === 'A' ? 0 : 1) || y.a.min - x.a.min || ordenCrit(x.e, y.e));
+}
+const unicaTxt = c => !c ? '—' : c.lineaUnica ? tx('Sí') : tx('No');
+
+// ── Resumen arriba ──
+function pintarRes() {
+  const tot = EQUIPOS.length, cnt = { A: 0, B: 0, C: 0, N: 0 };
+  EQUIPOS.forEach(e => cnt[critDe(e)]++);
+  const crit = EQUIPOS.filter(e => ['A', 'B'].includes(critDe(e)));
+  // preventivo: % de los A y B CON programa que no están vencidos (igual que Análisis: meta 90 %, aviso desde 75 %)
+  const pv = crit.map(prevDe).filter(p => p.estado !== 'sin'), alDia = pv.filter(p => p.estado === 'ok').length, sinProg = crit.length - pv.length;
+  const reps = crit.flatMap(repsDe), repOk = reps.filter(r => repEstado(r).k === 'ok').length;
+  // contingencia: los A y B (no depende de leer las OTs, que se leen solo en Averías y Riesgos)
+  const cand = crit.length, conPlan = crit.filter(e => { const c = contDe(e.id); return c && !vacio(c.plan); }).length;
+  const pct = (a, t) => t ? a / t * 100 : null, cls = (p, ok, warn) => p == null ? '' : p >= ok ? 'ok' : p >= warn ? 'warn' : 'bad';
+  const pPrev = pct(alDia, pv.length), pRep = pct(repOk, reps.length);
+  const tile = (l, v, s, cls) => `<div class="ec-tile ${cls || ''}"><div class="l">${esc(tx(l))}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  $('ecRes').innerHTML =
+    tile('Equipos con criticidad', num(tot - cnt.N) + '<small style="font-size:14px"> / ' + num(tot) + '</small>', esc(`A ${cnt.A} · B ${cnt.B} · C ${cnt.C}`), cnt.N ? 'warn' : 'ok') +
+    tile('Preventivo al día (A y B)', pPrev == null ? '—' : Math.round(pPrev) + ' %', esc(tx('{a} de {t} con programa').replace('{a}', alDia).replace('{t}', pv.length) + (sinProg ? ' · ' + tx('{n} sin programa').replace('{n}', sinProg) : '')), cls(pPrev, 90, 75)) +
+    tile('Repuestos críticos OK', pRep == null ? '—' : Math.round(pRep) + ' %', esc(tx('{a} de {t} repuestos').replace('{a}', repOk).replace('{t}', reps.length)), cls(pRep, 90, 60)) +
+    tile('Con plan de contingencia (A y B)', num(conPlan) + '<small style="font-size:14px"> / ' + num(cand) + '</small>', esc(tx('equipos A y B')), !cand ? '' : conPlan === cand ? 'ok' : conPlan ? 'warn' : 'bad');
+}
+
+function pintarFiltro() {
+  const ops = VISTA === 'aver' || VISTA === 'ries' ? [] : [['AB', 'A y B'], ['A', 'Solo A'], ['B', 'Solo B'], ['C', 'Solo C'], ['N', 'Sin evaluar'], ['todos', 'Todos']];
+  $('ecFilt').innerHTML = ops.length ? `<span>${esc(tx('Criticidad'))}:</span>` + ops.map(([k, t]) => `<button type="button" data-f="${k}" class="${FCRIT === k ? 'on' : ''}">${esc(tx(t))}</button>`).join('') : '';
+  $('ecFilt').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { FCRIT = b.dataset.f; lsSet('ecCrit', FCRIT); pintar(); });
+}
+
+function tabla(cab, filas, vacioTxt) {
+  if (!filas.length) return `<div class="ec-vacio">${esc(tx(vacioTxt))}</div>`;
+  return `<div class="ec-scroll"><table class="ec-tabla"><thead><tr>${cab.map(c => `<th${c[1] ? ' class="n"' : ''}>${esc(tx(c[0]))}</th>`).join('')}</tr></thead><tbody>${filas.join('')}</tbody></table></div>`;
+}
+
+function vistaEquipos() {
+  const l = EQUIPOS.filter(enFiltro).sort(ordenCrit);
+  return `<h2>${esc(tx('1 · Equipos y su criticidad'))}<small>${esc(tx('La criticidad se evalúa en la ficha de cada equipo con las 5 preguntas (seguridad, producción, calidad, costo y frecuencia de falla).'))}</small></h2>` +
+    tabla([['Equipo'], ['Planta'], ['Área'], ['Tipo de máquina'], ['Criticidad'], ['Puntos', 1]],
+      l.map(e => `<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${esc(e.planta || '—')}</td><td>${esc(e.localidad || '—')}</td><td>${esc(e.tipoMaquina || '—')}</td><td>${critBadge(critDe(e))}</td><td class="n">${esc((e.criticidadDetalle && e.criticidadDetalle.puntos) || '—')}</td></tr>`),
+      'No hay equipos con esta criticidad.') +
+    `<p class="ec-note">${esc(tx('Toca un equipo para abrir su ficha y evaluar o cambiar la criticidad.'))}</p>`;
+}
+function vistaPrev() {
+  const l = EQUIPOS.filter(enFiltro).sort(ordenCrit);
+  return `<h2>${esc(tx('2 · Mantenimiento preventivo'))}<small>${esc(tx('Checklist programado de cada equipo: cada cuánto, cuándo se hizo y cuándo toca.'))}</small></h2>` +
+    tabla([['Equipo'], ['Criticidad'], ['Frecuencia'], ['Último'], ['Próximo'], ['Estado']],
+      l.map(e => { const p = prevDe(e); return `<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}</td><td>${esc(p.frec || '—')}</td><td>${fmtF(p.ult)}</td><td>${fmtF(p.prox)}</td><td>${prevEstado(p)}</td></tr>`; }),
+      'No hay equipos con esta criticidad.') +
+    `<p class="ec-note">${esc(tx('La frecuencia se cambia en la ficha del equipo. Un checklist vencido se pone al día haciéndolo en planta.'))}</p>`;
+}
+function vistaRep() {
+  const filas = [];
+  EQUIPOS.filter(enFiltro).sort(ordenCrit).forEach(e => repsDe(e).forEach(r => { const s = repEstado(r);
+    filas.push(`<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}</td><td>${esc(r.r)}</td><td>${esc(r.m || '—')}</td><td class="n">${vacio(r.q) ? '—' : esc(r.q)}</td><td class="n">${vacio(r.min) ? '—' : esc(r.min)}</td><td class="n">${vacio(r.max) ? '—' : esc(r.max)}</td><td class="n">${!(+r.te > 0) ? '<span class="ec-est warn">' + esc(tx('Falta')) + '</span>' : esc(r.te) + ' d'}</td><td><span class="ec-est ${s.cls}">${esc(tx(s.t))}</span></td></tr>`); }));
+  const sinRep = EQUIPOS.filter(enFiltro).filter(e => !repsDe(e).length);
+  return `<h2>${esc(tx('3 · Repuestos de los equipos críticos'))}<small>${esc(tx('Existencia, mínimo, máximo y tiempo de entrega. Se editan en Almacén.'))}</small></h2>` +
+    tabla([['Equipo'], ['Criticidad'], ['Repuesto'], ['Modelo'], ['Existencia', 1], ['Mín.', 1], ['Máx.', 1], ['Entrega', 1], ['Estado']], filas, 'Los equipos de esta criticidad no tienen repuestos cargados.') +
+    (sinRep.length ? `<p class="ec-note"><b>${esc(tx('Sin lista de repuestos'))} (${sinRep.length}):</b> ${sinRep.map(e => esc(e.nombre)).join(', ')}</p>` : '');
+}
+function vistaAver() {
+  if (OTS_ERR) return `<div class="ec-vacio">${esc(tx('No se pudieron leer las averías.'))} ${esc(OTS_ERR)}</div>`;
+  if (!OTS) return `<div class="ec-vacio">${esc(tx('Cargando averías…'))}</div>`;
+  const { g, sinEq } = averias();
+  const l = [...g.entries()].map(([id, a]) => ({ e: EQ.get(id), a })).sort(ordenAver);
+  return `<h2>${esc(tx('4 · Historial de averías'))}<small>${esc(tx('Correctivos de los últimos {m} meses, de más a menos tiempo parado.').replace('{m}', MESES_AVER))}</small></h2>` +
+    tabla([['Equipo'], ['Criticidad'], ['Fallas', 1], ['Horas parado', 1], ['Promedio por falla', 1], ['Última falla']],
+      l.map(({ e, a }) => `<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}</td><td class="n">${a.n}</td><td class="n">${num(a.min / 60, 1)}</td><td class="n">${a.n ? num(a.min / a.n / 60, 1) + ' h' : '—'}</td><td class="t">${fmtF(a.ult)} · ${esc(a.falla || '—')}</td></tr>`),
+      'Sin correctivos en este período.') +
+    (sinEq ? `<p class="ec-note">${esc(tx('{n} correctivo(s) no tienen el equipo, solo el área: no entran en esta tabla. Registra siempre el equipo en la OT.').replace('{n}', sinEq))}</p>` : '');
+}
+function vistaRies() {
+  const l = candidatos();
+  return `<h2>${esc(tx('5 · Riesgos y plan de contingencia'))}<small>${esc(tx('Equipos A o B, o con 3 fallas o más, o más de 500 minutos parados en {m} meses.').replace('{m}', MESES_AVER))}</small></h2>` +
+    (!CONT_OK ? `<div class="ec-vacio">${esc(tx('No se pudieron leer los planes de contingencia. Recarga la pantalla.'))}</div>` : '') +
+    tabla([['Equipo'], ['Criticidad'], ['Fallas', 1], ['Horas parado', 1], ['¿Línea única?'], ['Alternativa si falla'], ['Plan de contingencia'], ['Responsable'], ['']],
+      l.map(({ e, a, c }) => `<tr><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}</td><td class="n">${OTS ? a.n : '…'}</td><td class="n">${OTS ? num(a.min / 60, 1) : '…'}</td><td>${!c ? est('warn', 'Sin revisar') : c.lineaUnica ? est('bad', 'Sí') : est('ok', 'No')}</td><td class="t">${esc((c && c.alternativa) || '—')}</td><td class="t">${esc((c && c.plan) || '—')}</td><td>${esc((c && c.responsable) || '—')}</td><td>${EDITA && CONT_OK ? `<button type="button" class="vt-btn sm ec-noprint" data-ed="${esc(e.id)}">${ic('pencil')}${esc(tx(c ? 'Editar' : 'Llenar'))}</button>` : ''}</td></tr>`),
+      'No hay equipos en riesgo.') +
+    `<p class="ec-note">${esc(tx('Línea única = si este equipo para, no hay otro que haga su trabajo y se detiene la producción. Llenan el Administrador y el Encargado.'))}</p>`;
+}
+
+function hoja(titulo, sub, cuerpo) {
+  const bg = document.createElement('div'); bg.className = 'fbsh-bg';
+  bg.innerHTML = `<div class="fbsh ec-form" role="dialog" aria-modal="true" aria-labelledby="ecHt"><div class="fbsh-head"><div><h3 id="ecHt">${esc(titulo)}</h3>${sub ? `<small>${esc(sub)}</small>` : ''}</div><button type="button" class="fbsh-x" data-x aria-label="${esc(tx('Cerrar'))}">${ic('x')}</button></div>${cuerpo}</div>`;
+  document.body.appendChild(bg);
+  const onKey = ev => { if (ev.key === 'Escape') cerrar(); };
+  const cerrar = () => { document.removeEventListener('keydown', onKey); bg.remove(); };
+  document.addEventListener('keydown', onKey);
+  bg.querySelectorAll('[data-x]').forEach(b => b.onclick = cerrar);
+  bg.addEventListener('click', ev => { if (ev.target === bg) cerrar(); });
+  if (window.VTIcons && VTIcons.hydrate) VTIcons.hydrate(bg);
+  return { bg, q: s => bg.querySelector(s), cerrar };
+}
+function editarCont(id) {
+  const e = EQ.get(id), c = contDe(id) || {};
+  if (!e || !EDITA || !CONT_OK) return;
+  let unica = c.lineaUnica === true ? true : c.lineaUnica === false ? false : null;
+  const h = hoja(tx('Plan de contingencia'), e.nombre, `
+    <label>${esc(tx('¿Es línea única?'))}</label>
+    <div class="ec-si" id="ecUni"><button type="button" data-u="1">${esc(tx('Sí, no hay otro equipo que lo reemplace'))}</button><button type="button" data-u="0">${esc(tx('No, hay respaldo'))}</button></div>
+    <label for="ecAlt">${esc(tx('Alternativa si falla'))}</label><textarea id="ecAlt" maxlength="${MAX_ALT}" placeholder="${esc(tx('Ej: pasar la producción a la línea 2; alquilar un compresor'))}">${esc(c.alternativa || '')}</textarea>
+    <label for="ecPlan">${esc(tx('Plan de contingencia'))}</label><textarea id="ecPlan" maxlength="${MAX_PLAN}" placeholder="${esc(tx('Qué se hace, en qué orden y con qué repuestos o proveedores'))}">${esc(c.plan || '')}</textarea>
+    <label for="ecResp">${esc(tx('Responsable'))}</label><input id="ecResp" maxlength="${MAX_RESP}" value="${esc(c.responsable || '')}"/>
+    <p class="ec-note" id="ecErr" style="color:var(--color-danger)"></p>
+    <div class="ec-acts"><button type="button" class="vt-btn" data-x>${esc(tx('Cancelar'))}</button><button type="button" class="vt-btn pri" id="ecGuardar">${ic('save')}${esc(tx('Guardar'))}</button></div>`);
+  const marcar = () => h.bg.querySelectorAll('[data-u]').forEach(b => b.classList.toggle('on', unica !== null && String(+unica) === b.dataset.u));
+  h.bg.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { unica = b.dataset.u === '1'; marcar(); }); marcar();
+  h.q('#ecGuardar').onclick = async () => {
+    const alt = h.q('#ecAlt').value.trim().slice(0, MAX_ALT), plan = h.q('#ecPlan').value.trim().slice(0, MAX_PLAN), resp = h.q('#ecResp').value.trim().slice(0, MAX_RESP);
+    if (unica === null) { h.q('#ecErr').textContent = tx('Indica si es línea única.'); return; }
+    if (unica && !plan) { h.q('#ecErr').textContent = tx('Una línea única necesita su plan de contingencia.'); return; }
+    const uid = (window.currentUser && window.currentUser.uid) || '';
+    const d = { lineaUnica: unica, alternativa: alt, plan, responsable: resp, por: String(yo()).slice(0, 100), porUid: uid, en: fbTimestamp() };
+    h.q('#ecGuardar').disabled = true;
+    try {
+      await db.collection('contingencia').doc(id).set(d);
+      CONT.set(id, Object.assign({}, d, { en: null })); h.cerrar(); toast(tx('Guardado'), 'ok'); pintar();
+    } catch (err) { h.q('#ecGuardar').disabled = false; h.q('#ecErr').textContent = err && err.code === 'permission-denied' ? tx('Firebase no dejó guardar: revisa tu rol o que las reglas nuevas estén publicadas.') : (tx('No se pudo guardar:') + ' ' + ((err && err.message) || err)); }
+  };
+}
+
+function pintar() {
+  $('ecTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === VISTA));
+  pintarRes(); pintarFiltro();
+  if ((VISTA === 'aver' || VISTA === 'ries') && !OTS && !OTS_ERR && !OTS_CARGANDO) cargarOts().then(pintar);
+  $('ecVista').innerHTML = VISTA === 'prev' ? vistaPrev() : VISTA === 'rep' ? vistaRep() : VISTA === 'aver' ? vistaAver() : VISTA === 'ries' ? vistaRies() : vistaEquipos();
+  $('ecVista').querySelectorAll('tr[data-eq]').forEach(tr => tr.onclick = () => { location.href = (VISTA === 'rep' ? 'almacen.html?equipo=' : 'hoja-vida.html?equipo=') + encodeURIComponent(tr.dataset.eq); });
+  $('ecVista').querySelectorAll('[data-ed]').forEach(b => b.onclick = ev => { ev.stopPropagation(); editarCont(b.dataset.ed); });
+  if (window.VTIcons && VTIcons.hydrate) VTIcons.hydrate(document.getElementById('ec'));
+}
+
+async function exportar() {
+  $('ecExcel').disabled = true;
+  try {
+    await cargarOts();
+    if (OTS_ERR) { toast(tx('No se pudieron leer las averías.') + ' ' + OTS_ERR, 'error'); return; }
+    const titulo = tx('Equipos críticos, preventivo y repuestos') + ' · ' + (typeof fbNaveTexto === 'function' ? fbNaveTexto() : '') + ' · ' + hoyF();
+    const todos = EQUIPOS.slice().sort(ordenCrit), crit = todos.filter(e => ['A', 'B'].includes(critDe(e)));
+    const A = averias().g;
+    const hojas = [
+      { nombre: '1 Equipos', titulo, columnas: [{ t: 'Equipo', w: 34 }, { t: 'Planta', w: 14 }, { t: 'Área', w: 18 }, { t: 'Tipo de máquina', w: 20 }, { t: 'Criticidad', w: 12 }, { t: 'Puntos', w: 8 }],
+        filas: todos.map(e => [e.nombre, e.planta || '', e.localidad || '', e.tipoMaquina || '', critTxt(critDe(e)), (e.criticidadDetalle && e.criticidadDetalle.puntos) || ''] ) },
+      { nombre: '2 Preventivo', titulo, columnas: [{ t: 'Equipo', w: 34 }, { t: 'Criticidad', w: 12 }, { t: 'Frecuencia', w: 16 }, { t: 'Último', w: 12 }, { t: 'Próximo', w: 12 }, { t: 'Estado', w: 18 }],
+        filas: todos.map(e => { const p = prevDe(e); return [e.nombre, critTxt(critDe(e)), p.frec, p.ult ? fmtF(p.ult) : '', p.prox ? fmtF(p.prox) : '', prevTexto(p)]; }) },
+      { nombre: '3 Repuestos', titulo, columnas: [{ t: 'Equipo', w: 30 }, { t: 'Criticidad', w: 12 }, { t: 'Repuesto', w: 30 }, { t: 'Modelo', w: 18 }, { t: 'Existencia', w: 11 }, { t: 'Mín.', w: 8 }, { t: 'Máx.', w: 8 }, { t: 'Entrega (días)', w: 13 }, { t: 'Estado', w: 14 }],
+        filas: crit.flatMap(e => repsDe(e).map(r => [e.nombre, critTxt(critDe(e)), r.r, r.m || '', numOVacio(r.q) ?? '', numOVacio(r.min) ?? '', numOVacio(r.max) ?? '', +r.te > 0 ? +r.te : '', tx(repEstado(r).t)])) },
+      { nombre: '4 Averías', titulo: titulo + ' · ' + tx('últimos {m} meses').replace('{m}', MESES_AVER), columnas: [{ t: 'Equipo', w: 34 }, { t: 'Criticidad', w: 12 }, { t: 'Fallas', w: 9 }, { t: 'Horas parado', w: 13 }, { t: 'Promedio por falla (h)', w: 18 }, { t: 'Última falla', w: 12 }, { t: 'Descripción', w: 50 }],
+        filas: [...A.entries()].map(([id, a]) => ({ e: EQ.get(id), a })).sort(ordenAver).map(({ e, a }) => [e.nombre, critTxt(critDe(e)), a.n, Math.round(a.min / 6) / 10, a.n ? Math.round(a.min / a.n / 6) / 10 : '', a.ult ? fmtF(a.ult) : '', a.falla]) },
+      { nombre: '5 Riesgos', titulo, columnas: [{ t: 'Equipo', w: 30 }, { t: 'Criticidad', w: 12 }, { t: 'Fallas', w: 9 }, { t: 'Horas parado', w: 13 }, { t: '¿Línea única?', w: 13 }, { t: 'Alternativa si falla', w: 40 }, { t: 'Plan de contingencia', w: 60 }, { t: 'Responsable', w: 20 }],
+        filas: candidatos().map(({ e, a, c }) => [e.nombre, critTxt(critDe(e)), a.n, Math.round(a.min / 6) / 10, unicaTxt(c), (c && c.alternativa) || '', (c && c.plan) || '', (c && c.responsable) || '']) },
+    ];
+    await fbExportar({ nombre: (typeof fbNombreArchivo === 'function' ? fbNombreArchivo('equipos-criticos', [], hoyF()) : 'equipos-criticos-' + hoyF()), hojas, aviso: (m, t) => toast(tx(m), t === 'success' ? 'ok' : t) });
+  } finally { $('ecExcel').disabled = false; }
+}
+
+$('ecPrint').onclick = () => window.print();
+$('ecExcel').onclick = exportar;
+$('ecTabs').querySelectorAll('button').forEach(b => b.onclick = () => { VISTA = b.dataset.t; lsSet('ecVista', VISTA); pintar(); });
+window.addEventListener('idioma-cambiado', pintar);
+window.fbReady.then(async () => {
+  EDITA = userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO');
+  const [rc, rk] = await Promise.allSettled([fbEquiposCatalogo(true), db.collection('contingencia').get()]);
+  if (rc.status === 'fulfilled') { const c = rc.value; EQUIPOS = (c && c.docs ? c.docs.map(x => Object.assign({ id: x.id }, x.data())) : []).filter(e => e.activo !== false && (typeof fbEquipoEnNave !== 'function' || fbEquipoEnNave(e))); }
+  else toast(tx('No se pudieron leer los equipos.'), 'error');
+  EQUIPOS.forEach(e => EQ.set(e.id, e));
+  if (rk.status === 'fulfilled') { rk.value.docs.forEach(d => CONT.set(d.id, d.data())); CONT_OK = true; } else console.warn('contingencia:', rk.reason && rk.reason.message);
+  if (typeof fbOnNaveCambio === 'function') fbOnNaveCambio(() => location.reload());
+  const v = lsGet('ecVista'), f = lsGet('ecCrit');
+  VISTA = ['equipos', 'prev', 'rep', 'aver', 'ries'].includes(v) ? v : 'equipos';
+  FCRIT = ['AB', 'A', 'B', 'C', 'N', 'todos'].includes(f) ? f : 'AB';
+  const h = (location.hash || '').slice(1); if (['equipos', 'prev', 'rep', 'aver', 'ries'].includes(h)) VISTA = h;
+  pintar();
+}).catch(() => {});
+</script>
+</body>
+</html>

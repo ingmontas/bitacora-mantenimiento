@@ -10,7 +10,7 @@
     salir: 'Salir', usuario: 'Usuario',
   // roles
     rol_ADMINISTRADOR: 'Administrador', rol_ENCARGADO_MANTENIMIENTO: 'Encargado de mantenimiento', rol_SUPERVISOR: 'Supervisor',
-    rol_TECNICO: 'Técnico', rol_ALMACEN: 'Almacén', rol_OPERADOR: 'Operador (producción)', rol_RRHH: 'Recursos Humanos',
+    rol_TECNICO: 'Técnico', rol_ALMACEN: 'Almacén', rol_OPERADOR: 'Operador (producción)', rol_RRHH: 'Recursos Humanos', rol_LUBRICADOR: 'Lubricador',
   // estados de OT
     est_pendiente: 'Pendiente', est_en_atencion: 'En atención', est_planificada: 'Planificada', est_en_revision: 'En revisión',
     est_validada: 'Validada', est_rechazada: 'Rechazada', est_completada: 'Completada', est_anulada: 'Anulada',
@@ -43,7 +43,7 @@
     nav_rentabilidad: 'Profitability', nav_capex: 'CAPEX', nav_admin: 'Administration', nav_guia: 'Guide', nav_reportar: 'Report a fault',
     salir: 'Sign out', usuario: 'User',
     rol_ADMINISTRADOR: 'Administrator', rol_ENCARGADO_MANTENIMIENTO: 'Maintenance manager', rol_SUPERVISOR: 'Supervisor',
-    rol_TECNICO: 'Technician', rol_ALMACEN: 'Storeroom', rol_OPERADOR: 'Operator (production)', rol_RRHH: 'Human Resources',
+    rol_TECNICO: 'Technician', rol_ALMACEN: 'Storeroom', rol_OPERADOR: 'Operator (production)', rol_RRHH: 'Human Resources', rol_LUBRICADOR: 'Lubricator',
     est_pendiente: 'Pending', est_en_atencion: 'In progress', est_planificada: 'Scheduled', est_en_revision: 'Under review',
     est_validada: 'Validated', est_rechazada: 'Rejected', est_completada: 'Completed', est_anulada: 'Voided',
     pr_alta: 'High', pr_media: 'Medium', pr_baja: 'Low',
@@ -71,7 +71,7 @@
     nav_rentabilidad: 'Kârlılık', nav_capex: 'CAPEX', nav_admin: 'Yönetim', nav_guia: 'Kılavuz', nav_reportar: 'Arıza bildir',
     salir: 'Çıkış', usuario: 'Kullanıcı',
     rol_ADMINISTRADOR: 'Yönetici', rol_ENCARGADO_MANTENIMIENTO: 'Bakım sorumlusu', rol_SUPERVISOR: 'Süpervizör',
-    rol_TECNICO: 'Teknisyen', rol_ALMACEN: 'Depo', rol_OPERADOR: 'Operatör (üretim)', rol_RRHH: 'İnsan Kaynakları',
+    rol_TECNICO: 'Teknisyen', rol_ALMACEN: 'Depo', rol_OPERADOR: 'Operatör (üretim)', rol_RRHH: 'İnsan Kaynakları', rol_LUBRICADOR: 'Yağlayıcı',
     est_pendiente: 'Bekliyor', est_en_atencion: 'Müdahale ediliyor', est_planificada: 'Planlandı', est_en_revision: 'İncelemede',
     est_validada: 'Onaylandı', est_rechazada: 'Reddedildi', est_completada: 'Tamamlandı', est_anulada: 'İptal edildi',
     pr_alta: 'Yüksek', pr_media: 'Orta', pr_baja: 'Düşük',

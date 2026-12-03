@@ -157,7 +157,7 @@ const escG = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&
 const lang = () => (window.i18n && GUIA_CONTENIDO[i18n.getLang()] ? i18n.getLang() : 'es');
 const G = () => GUIA_CONTENIDO[lang()];
 const U = (k, p) => String(G().ui[k] || GUIA_CONTENIDO.es.ui[k] || '').replace(/\{(\w+)\}/g, (x, n) => (p && p[n] != null ? p[n] : x));
-const ROL_TXT = () => ({ OPERADOR: 'rol_OPERADOR', TECNICO: 'rol_TECNICO', SUPERVISOR: 'rol_SUPERVISOR', ENCARGADO_MANTENIMIENTO: 'rol_ENCARGADO_MANTENIMIENTO', ALMACEN: 'rol_ALMACEN', RRHH: 'rol_RRHH', ADMINISTRADOR: 'rol_ADMINISTRADOR' });
+const ROL_TXT = () => ({ OPERADOR: 'rol_OPERADOR', TECNICO: 'rol_TECNICO', SUPERVISOR: 'rol_SUPERVISOR', ENCARGADO_MANTENIMIENTO: 'rol_ENCARGADO_MANTENIMIENTO', ALMACEN: 'rol_ALMACEN', RRHH: 'rol_RRHH', LUBRICADOR: 'rol_LUBRICADOR', ADMINISTRADOR: 'rol_ADMINISTRADOR' });
 let ROL = '';
 
 function htmlIr(ir) { return (ir || []).map(([h, t]) => `<a class="ir" href="${escG(h)}">${escG(t)} →</a>`).join(''); }

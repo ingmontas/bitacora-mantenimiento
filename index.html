@@ -112,6 +112,8 @@ window.addEventListener('idioma-cambiado', pintarTodo);
 window.fbReady.then(() => {
   // Producción (rol Operador) solo puede reportar paradas: va directo ahí.
   if (window.currentUserRole && window.currentUserRole.rol === 'OPERADOR') { location.replace('reportar.html'); return; }
+  // (v78) El Lubricador solo usa la lubricación: va directo ahí.
+  if (window.currentUserRole && window.currentUserRole.rol === 'LUBRICADOR') { location.replace('lubricacion.html'); return; }
   fbOnNaveCambio(() => VTHoy.mostrar(true)); // la nave de arriba cambia lo que se ve, sin recargar
   const empezar = () => { pintarTodo(); if (location.hash !== '#todo') VTHoy.mostrar(false); };
   if (window.VTShell) empezar(); else { let n = 0; const t = setInterval(() => { if (window.VTShell || ++n > 40) { clearInterval(t); empezar(); } }, 50); }

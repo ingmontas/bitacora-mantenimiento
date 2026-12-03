@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="color-scheme" content="light dark"/>
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#0B2545"/>
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B131C"/>
+<link rel="manifest" href="manifest.json"/>
+<link rel="apple-touch-icon" href="icon-192.png"/>
+<title>Lubricación — Mantenimiento 2026</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="firebase-init.js"></script>
+<script src="icons.js"></script>
+<script src="i18n.js"></script>
+<script src="i18n-common.js"></script>
+<script src="i18n-shell.js"></script>
+<script src="i18n-lubricacion.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="tema.css"/>
+<style>
+/* ═════════════════════════════════════════════════════════════════
+   LUBRICACIÓN — Etapa 1 (29 nov 2026, v78)
+   Mapa de lubricación de cada máquina: foto con los puntos numerados y la
+   tabla de puntos (componente, lubricante, cantidad, frecuencia, método,
+   condición y símbolo de color), para ver en el celular o imprimir.
+   Catálogo de lubricantes (NLGI, ISO VG, espesante, aceite base, DIN 51825,
+   gramos por copazo) y carga de puntos desde Excel.
+   Datos: /lubricantes/{id}, /lubricacion_mapas/{equipoId} (un documento por
+   máquina con sus puntos[]) y /lubricacion_fotos/{equipoId} (la foto en base64
+   comprimida, aparte para que la lista no descargue fotos que no muestra; sin Storage).
+   Ven: mantenimiento y Lubricador. Editan: Encargado y Administrador.
+   Nada se borra: un lubricante se desactiva y un punto se quita del mapa.
+   Etapa 2 (pendiente): ruta, tachar puntos, consumo y botón en el QR.
+   ═════════════════════════════════════════════════════════════════ */
+#lu [hidden], .lu-form [hidden] { display: none !important; }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+#lu { max-width: 1200px; margin: 0 auto; padding: 14px 14px 110px; }
+.lu-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.lu-top h1 { font-size: 20px; margin: 0 auto 0 0; letter-spacing: -.01em; }
+.lu-tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.lu-tabs button { min-height: 44px; padding: 0 14px; border-radius: var(--radius); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: 600 14px var(--font-sans); cursor: pointer; }
+.lu-tabs button.on { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
+.lu-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+.lu-card h2 { font-size: 15px; margin: 0 0 10px; }
+.lu-card h2 small { display: block; font-weight: 500; font-size: 12.5px; color: var(--color-muted); margin-top: 2px; }
+.lu-note { font-size: 13px; color: var(--color-muted); line-height: 1.45; margin: 6px 0 0; }
+.lu-sel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.lu-sel select { flex: 1 1 260px; min-height: 48px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-input-bg, var(--color-surface)); color: var(--color-text); font: 16px var(--font-sans); }
+.lu-tiles { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-bottom: 12px; }
+@media (min-width: 900px) { .lu-tiles { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+.lu-tile { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 12px 14px; }
+.lu-tile .l { font-size: 12.5px; color: var(--color-muted); font-weight: 600; } .lu-tile .v { font: 600 24px var(--font-mono); margin-top: 2px; }
+.lu-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.lu-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 13px; margin-bottom: 8px; }
+.lu-head b { font-size: 16px; }
+.lu-foto { position: relative; width: 100%; max-width: 760px; margin: 0 auto 10px; border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; background: var(--color-surface-2); }
+.lu-foto img { display: block; width: 100%; height: auto; }
+.lu-foto.vacia { height: 140px; display: flex; align-items: center; justify-content: center; color: var(--color-muted); font-size: 13.5px; text-align: center; padding: 0 16px; }
+.lu-pin { position: absolute; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; color: #fff; font: 700 12px var(--font-sans); display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); pointer-events: none; }
+.lu-tabla { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.lu-tabla th { text-align: left; font-size: 12px; color: var(--color-muted); padding: 6px 8px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.lu-tabla td { padding: 8px; border-bottom: 1px solid var(--color-border); vertical-align: middle; }
+.lu-tabla td.n, .lu-tabla th.n { text-align: center; font-family: var(--font-mono); white-space: nowrap; }
+.lu-tabla tr[data-p], .lu-tabla tr[data-l], .lu-tabla tr[data-eq] { cursor: pointer; }
+.lu-tabla tr[data-p]:hover td, .lu-tabla tr[data-l]:hover td, .lu-tabla tr[data-eq]:hover td { background: var(--color-surface-2, var(--color-bg)); }
+.lu-sym { display: inline-block; width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); vertical-align: middle; }
+.lu-scroll { overflow-x: auto; }
+.lu-pie { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--color-muted); margin-top: 10px; }
+.lu-off { opacity: .5; }
+.lu-err td { background: var(--color-danger-soft); }
+.lu-form label { display: block; font-size: 13px; font-weight: 600; color: var(--color-muted); margin: 12px 0 5px; }
+.lu-form input, .lu-form select, .lu-form textarea { width: 100%; box-sizing: border-box; min-height: 48px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-input-bg, var(--color-surface)); color: var(--color-text); font: 16px var(--font-sans); }
+.lu-form textarea { min-height: 64px; padding: 10px 12px; resize: vertical; }
+.lu-form .g2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 8px; }
+.lu-form .g2 > div { min-width: 0; }
+.lu-form .lu-acts { margin-top: 14px; }
+.lu-form .lu-acts .vt-btn { flex: 1 1 auto; }
+.lu-colores { display: flex; flex-wrap: wrap; gap: 8px; }
+.lu-colores button { width: 36px; height: 36px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; padding: 0; }
+.lu-colores button.on { border-color: var(--color-text); box-shadow: inset 0 0 0 2px #fff; }
+.lu-ubicar { position: relative; border: 1px dashed var(--color-border-strong); border-radius: var(--radius); overflow: hidden; cursor: crosshair; }
+.lu-ubicar img { display: block; width: 100%; height: auto; }
+.lu-prev { margin-top: 10px; padding: 10px 12px; border-radius: var(--radius); background: var(--color-surface-2, var(--color-bg)); font-size: 13.5px; }
+@media print {
+  @page { size: portrait; margin: 10mm; }
+  body { background: #fff; color: #000; }
+  .vt-hdr, .vt-tabbar, .vt-side, .vt-fab, .lu-noprint { display: none !important; }
+  #lu { padding: 0; max-width: none; } .lu-card { border: 0; padding: 0; } .lu-tabla { font-size: 10.5px; }
+  .lu-pin { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .lu-sym { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<main id="lu">
+  <div class="lu-top"><h1>Lubricación</h1>
+    <button type="button" class="vt-btn lu-noprint" id="luPrint"><span data-icon="printer"></span>Imprimir</button></div>
+  <div class="lu-tabs lu-noprint" id="luTabs">
+    <button type="button" data-t="mapas">Mapas por máquina</button>
+    <button type="button" data-t="lubs">Lubricantes</button>
+    <button type="button" data-t="excel" id="luTabExcel" hidden>Cargar desde Excel</button>
+  </div>
+
+  <section id="vMapas">
+    <div class="lu-sel lu-noprint"><select id="luEquipo" aria-label="Equipo"></select></div>
+    <div class="lu-tiles lu-noprint" id="luRes"></div>
+    <div class="lu-acts lu-noprint" id="luActs"></div>
+    <div class="lu-card" id="luMapa"></div>
+    <div class="lu-card lu-noprint"><h2>Máquinas con mapa de lubricación<small>Toca una para abrir su mapa.</small></h2><div class="lu-scroll" id="luLista"></div></div>
+  </section>
+
+  <section id="vLubs" hidden>
+    <div class="lu-acts lu-noprint" id="luLubActs"></div>
+    <div class="lu-card"><h2>Catálogo de lubricantes<small>Cada lubricante lleva su símbolo de color: el mismo de la etiqueta en la máquina y en la pistola.</small></h2><div class="lu-scroll" id="luLubs"></div>
+      <p class="lu-note">Use solo lo que recomiendan el fabricante del equipo y el del lubricante. No mezcle grasas con espesantes distintos sin confirmar que son compatibles.</p></div>
+  </section>
+
+  <section id="vExcel" hidden>
+    <div class="lu-card"><h2>Cargar puntos desde Excel<small>Columnas: Equipo, N°, Componente, Lubricante, Cantidad, Unidad, Frecuencia (días), Método, Condición, Nota.</small></h2>
+      <div class="lu-acts"><button type="button" class="vt-btn" id="luPlantilla"><span data-icon="download"></span>Descargar plantilla</button>
+        <button type="button" class="vt-btn pri" id="luElegir"><span data-icon="upload"></span>Elegir archivo</button>
+        <input type="file" id="luArchivo" accept=".xlsx,.xls,.csv" hidden/></div>
+      <p class="lu-note">El equipo debe llamarse igual que en el catálogo de equipos y el lubricante igual que en el catálogo de lubricantes. Si el N° de punto ya existe en esa máquina, se reemplaza; si no, se agrega. Antes de guardar verá la lista con los errores.</p>
+      <div class="lu-scroll" id="luImport"></div></div>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => (typeof fbEsc === 'function' ? fbEsc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+const ic = (n, c) => (window.VTIcons ? VTIcons.icon(n, { cls: c || '' }) : '');
+const tx = s => (window.i18n && i18n.tx ? i18n.tx(s) : s);
+const toast = (m, t) => (window.vtToast ? vtToast(m, t) : alert(m));
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const yo = () => (window.currentUserRole && (window.currentUserRole.nombre || window.currentUserRole.email)) || '';
+const hoyF = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const fmtF = f => /^\d{4}-\d{2}-\d{2}$/.test(f || '') ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : '';
+const num = (v, d) => (Math.round((+v || 0) * Math.pow(10, d || 0)) / Math.pow(10, d || 0)).toLocaleString('es-DO');
+const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const nuevoId = () => Math.random().toString(36).slice(2, 10);
+
+// Listas fijas. Las reglas solo limitan el tamaño de puntos[]; el contenido de cada punto se valida aquí (normPunto).
+const COLORES = ['#C9810A', '#15803D', '#2563B0', '#6D28D9', '#D21F26', '#0E7490', '#6B7380', '#16181D'];
+const UNIDADES = ['copazos', 'g', 'ml', 'L', 'nivel'];
+const METODOS = ['Pistola grasera', 'Manual', 'Aceitera', 'Revisar nivel', 'Cambio de aceite', 'Sistema centralizado', 'Goteo'];
+const CONDICION = { marcha: 'Máquina en marcha', parada: 'Máquina parada' };
+const TIPOS = { grasa: 'Grasa', aceite: 'Aceite' };
+const BASES = { mineral: 'Mineral', sintetico: 'Sintético', semisintetico: 'Semisintético' };
+const NLGI = ['000', '00', '0', '1', '2', '3', '4', '5', '6'];
+const ISOVG = [2, 3, 5, 7, 10, 15, 22, 32, 46, 68, 100, 150, 220, 320, 460, 680, 1000, 1500, 2200, 3200];
+const ESPESANTES = ['Litio', 'Complejo de litio', 'Calcio', 'Sodio', 'Aluminio', 'Complejo de aluminio', 'Poliurea', 'Bentona (arcilla)', 'Sulfonato de calcio', 'Otro'];
+const MAX_PUNTOS = 80, MAX_FOTO = 200000; // firestore.rules: puntos.size() <= 80 y data.size() <= 210000
+
+let EQUIPOS = [], EQ = new Map(), MAPAS = new Map(), LUBS = new Map(), FOTOS = new Map(), SEL = '', VISTA = 'mapas', EDITA = false, IMPORT = null;
+let LEIDO = false; // false si falló la lectura inicial: no se deja editar (se sobrescribiría lo que hay en el servidor)
+
+function hoja(titulo, sub, cuerpo) {
+  const bg = document.createElement('div'); bg.className = 'fbsh-bg';
+  bg.innerHTML = `<div class="fbsh lu-form" role="dialog" aria-modal="true" aria-labelledby="luHt"><div class="fbsh-head"><div><h3 id="luHt">${esc(titulo)}</h3>${sub ? `<small>${esc(sub)}</small>` : ''}</div><button type="button" class="fbsh-x" data-x aria-label="${esc(tx('Cerrar'))}">✕</button></div>${cuerpo}</div>`;
+  document.body.appendChild(bg);
+  const onKey = ev => { if (ev.key === 'Escape') cerrar(); };
+  const cerrar = () => { document.removeEventListener('keydown', onKey); bg.remove(); };
+  document.addEventListener('keydown', onKey);
+  bg.querySelectorAll('[data-x]').forEach(b => b.onclick = cerrar);
+  bg.addEventListener('click', ev => { if (ev.target === bg) cerrar(); });
+  return { bg, q: s => bg.querySelector(s), cerrar };
+}
+const opts = (lista, v, txt) => lista.map(x => { const [val, t] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(val)}"${String(val) === String(v) ? ' selected' : ''}>${esc(txt ? tx(t) : t)}</option>`; }).join('');
+
+// ── Lubricantes ──
+const lubDe = id => LUBS.get(id) || null;
+// Grado: NLGI en grasas (con la ISO VG del aceite base si se sabe) e ISO VG en aceites.
+function gradoTxt(l, conBase) {
+  if (!l) return '';
+  if (l.tipo !== 'grasa') return l.isoVg ? 'ISO VG ' + l.isoVg : '';
+  return [l.nlgi !== '' && l.nlgi != null ? 'NLGI ' + l.nlgi : '', conBase && l.isoVg ? tx('base') + ' ISO VG ' + l.isoVg : ''].filter(Boolean).join(' · ');
+}
+const lubCorto = l => l ? [l.nombre, gradoTxt(l)].filter(Boolean).join(' · ') : tx('(sin lubricante)');
+// gramos de un punto por ronda (solo grasa en copazos o en gramos)
+function gramosPunto(p) {
+  const l = lubDe(p.lubricanteId), c = +p.cantidad || 0;
+  if (p.unidad === 'g') return c;
+  if (p.unidad === 'copazos' && l && +l.gCopazo > 0) return c * +l.gCopazo;
+  return 0;
+}
+const cantTxt = p => p.unidad === 'nivel' ? tx('Revisar nivel') : num(p.cantidad, 1) + ' ' + tx(p.unidad === 'copazos' ? 'copazos' : p.unidad);
+const frecTxt = d => (+d === 1 ? tx('Diario') : tx('Cada {n} días').replace('{n}', num(d)));
+
+// ── Mapas ──
+const mapaDe = id => MAPAS.get(id) || null;
+const puntosDe = id => (((mapaDe(id) || {}).puntos) || []).slice().sort((a, b) => (+a.n || 0) - (+b.n || 0));
+const buscarDe = (lista, v) => { const k = norm(v); return lista.find(x => norm(x) === k || norm(tx(x)) === k) || ''; };
+// Condición: 'marcha' o 'parada', también escrita como en la pantalla o en otro idioma. Vacío = marcha.
+function condicionDe(v) {
+  const k = norm(v); if (!k) return 'marcha';
+  for (const [c, t] of Object.entries(CONDICION)) if (k === c || k === norm(t) || k === norm(tx(t))) return c;
+  return '';
+}
+// Una sola limpieza de punto para el formulario, la carga de Excel y lo que se guarda.
+// Devuelve el punto limpio y la lista de errores (vacía si se puede guardar).
+function normPunto(r) {
+  const err = [];
+  const n = +r.n, frec = +r.frecDias, cant = +String(r.cantidad == null ? '' : r.cantidad).replace(',', '.') || 0;
+  const unidad = UNIDADES.includes(r.unidad) ? r.unidad : buscarDe(UNIDADES, r.unidad) || (norm(r.unidad) === norm('Revisar nivel') || norm(r.unidad) === norm(tx('Revisar nivel')) ? 'nivel' : '');
+  const metodo = METODOS.includes(r.metodo) ? r.metodo : buscarDe(METODOS, r.metodo);
+  const condicion = condicionDe(r.condicion);
+  const p = { id: String(r.id || nuevoId()).slice(0, 20), n: Math.round(n), componente: String(r.componente || '').trim().slice(0, 120), lubricanteId: String(r.lubricanteId || '').slice(0, 40),
+    cantidad: Math.max(0, Math.min(100000, cant)), unidad, frecDias: Math.round(frec), metodo, condicion, nota: String(r.nota || '').trim().slice(0, 200) };
+  if (r.x != null && r.y != null && r.x !== '' && r.y !== '') { p.x = Math.min(1, Math.max(0, +r.x || 0)); p.y = Math.min(1, Math.max(0, +r.y || 0)); }
+  if (!(p.n >= 1 && p.n <= 999)) err.push(tx('N° inválido'));
+  if (!p.componente) err.push(tx('falta componente'));
+  if (!LUBS.has(p.lubricanteId)) err.push(tx('lubricante no encontrado'));
+  if (!unidad) err.push(tx('unidad inválida'));
+  if (!metodo) err.push(tx('método inválido'));
+  if (!condicion) err.push(tx('condición inválida'));
+  if (!(p.frecDias >= 1 && p.frecDias <= 3650)) err.push(tx('frecuencia inválida'));
+  return { p, err };
+}
+
+function pintar() {
+  $('vMapas').hidden = VISTA !== 'mapas'; $('vLubs').hidden = VISTA !== 'lubs'; $('vExcel').hidden = VISTA !== 'excel';
+  document.querySelectorAll('#luTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === VISTA));
+  $('luPrint').hidden = VISTA === 'excel';
+  if (VISTA === 'mapas') pintarMapa(); else if (VISTA === 'lubs') pintarLubs(); else pintarImport();
+  if (window.VTIcons) VTIcons.hydrate($('lu'));
+}
+function pintarMapa() {
+  const e = EQ.get(SEL), m = mapaDe(SEL), pts = puntosDe(SEL);
+  const conMapa = [...MAPAS.values()].filter(x => EQ.has(x.equipoId) && (x.puntos || []).length);
+  const totPts = conMapa.reduce((s, x) => s + x.puntos.length, 0);
+  const g = pts.reduce((s, p) => s + gramosPunto(p), 0);
+  $('luRes').innerHTML = `<div class="lu-tile"><div class="l">${esc(tx('Máquinas con mapa'))}</div><div class="v">${conMapa.length}</div></div>
+    <div class="lu-tile"><div class="l">${esc(tx('Puntos en total'))}</div><div class="v">${totPts}</div></div>
+    <div class="lu-tile"><div class="l">${esc(tx('Puntos de esta máquina'))}</div><div class="v">${e ? pts.length : '—'}</div></div>
+    <div class="lu-tile"><div class="l">${esc(tx('Grasa por ronda'))}</div><div class="v">${e ? num(g, 1) + ' g' : '—'}</div></div>`;
+  $('luActs').innerHTML = !e || !EDITA ? '' : `<button type="button" class="vt-btn pri" id="luAddP">${ic('plus')}${esc(tx('Agregar punto'))}</button>
+    <button type="button" class="vt-btn" id="luFoto">${ic('camera')}${esc(tx(m && m.fotoV ? 'Cambiar foto' : 'Subir foto de la máquina'))}</button>
+    <button type="button" class="vt-btn" id="luDatos">${ic('pencil')}${esc(tx('Datos del mapa'))}</button>
+    <input type="file" id="luFotoIn" accept="image/*" hidden/>`;
+  if ($('luAddP')) {
+    $('luAddP').onclick = () => abrirPunto(null);
+    $('luFoto').onclick = () => $('luFotoIn').click();
+    $('luFotoIn').onchange = ev => subirFoto(ev.target.files && ev.target.files[0]);
+    $('luDatos').onclick = abrirDatos;
+  }
+  if (!e) { $('luMapa').innerHTML = `<div class="vt-empty">${esc(tx('Elige una máquina arriba.'))}</div>`; pintarLista(conMapa); return; }
+  const ubic = [typeof fbPlantaDeEquipo === 'function' ? fbPlantaDeEquipo(e) : e.planta, e.localidad].filter(Boolean).join(' · ');
+  const fotoData = fotoDe(SEL);
+  const foto = fotoData ? `<div class="lu-foto"><img src="${esc(fotoData)}" alt="${esc(tx('Foto de la máquina'))}"/>${pts.filter(p => p.x != null && p.y != null).map(p => `<span class="lu-pin" style="left:${(+p.x * 100).toFixed(2)}%;top:${(+p.y * 100).toFixed(2)}%;background:${esc((lubDe(p.lubricanteId) || {}).color || '#D21F26')}">${esc(p.n)}</span>`).join('')}</div>`
+    : m && m.fotoV && !(FOTOS.has(SEL) && FOTOS.get(SEL).v === m.fotoV) ? `<div class="lu-foto vacia">${esc(tx('Cargando la foto…'))}</div>` : `<div class="lu-foto vacia">${esc(tx(EDITA ? 'Sin foto. Toca "Subir foto de la máquina" y luego ubica cada punto sobre ella.' : 'Esta máquina todavía no tiene foto.'))}</div>`;
+  const tabla = !pts.length ? `<div class="vt-empty">${esc(tx(EDITA ? 'Esta máquina no tiene puntos. Toca "Agregar punto" o cárgalos desde Excel.' : 'Esta máquina todavía no tiene puntos de lubricación.'))}</div>`
+    : `<div class="lu-scroll"><table class="lu-tabla"><thead><tr><th class="n">N°</th><th>${esc(tx('Componente'))}</th><th>${esc(tx('Lubricante'))}</th><th class="n">${esc(tx('Cantidad'))}</th><th>${esc(tx('Frecuencia'))}</th><th>${esc(tx('Método'))}</th><th>${esc(tx('Condición'))}</th><th class="n">${esc(tx('Símbolo'))}</th></tr></thead><tbody>` +
+      pts.map(p => { const l = lubDe(p.lubricanteId); const gp = gramosPunto(p); return `<tr data-p="${esc(p.id)}"><td class="n"><b>${esc(p.n)}</b></td><td>${esc(p.componente)}${p.nota ? `<br><small style="color:var(--color-muted)">${esc(p.nota)}</small>` : ''}</td><td>${esc(lubCorto(l))}</td><td class="n">${esc(cantTxt(p))}${gp && p.unidad === 'copazos' ? `<br><small style="color:var(--color-muted)">${num(gp, 1)} g</small>` : ''}</td><td>${esc(frecTxt(p.frecDias))}</td><td>${esc(tx(p.metodo))}</td><td>${esc(tx(CONDICION[p.condicion] || ''))}</td><td class="n"><span class="lu-sym" style="background:${esc((l || {}).color || '#888')}"></span></td></tr>`; }).join('') + '</tbody></table></div>';
+  $('luMapa').innerHTML = `<div class="lu-head"><div><b>${esc(tx('Mapa de lubricación'))} · ${esc(e.nombre)}</b><div style="color:var(--color-muted)">${esc(ubic)}</div></div>
+    <div style="text-align:right;color:var(--color-muted)">${esc(tx('Rev.'))} ${esc(m && m.rev || 1)} · ${esc(fmtF(m && m.fecha) || fmtF(hoyF()))}</div></div>${foto}${tabla}
+    <div class="lu-pie"><span>${esc(tx('Elaboró'))}: ${esc(m && m.elaboro || '—')}</span><span>${esc(tx('Revisó'))}: ${esc(m && m.reviso || '—')}</span><span>${esc(tx('Aprobó'))}: ${esc(m && m.aprobo || '—')}</span><span>${esc(tx('Grasa por ronda'))}: <b>${num(g, 1)} g</b></span></div>`;
+  $('luMapa').querySelectorAll('tr[data-p]').forEach(tr => tr.onclick = () => { if (EDITA) abrirPunto(tr.dataset.p); });
+  pintarLista(conMapa);
+}
+function pintarLista(conMapa) {
+  const l = conMapa.map(x => ({ x, e: EQ.get(x.equipoId), g: (x.puntos || []).reduce((s, p) => s + gramosPunto(p), 0) }))
+    .sort((a, b) => String(a.e.nombre).localeCompare(String(b.e.nombre), 'es', { numeric: true }));
+  $('luLista').innerHTML = l.length ? `<table class="lu-tabla"><thead><tr><th>${esc(tx('Máquina'))}</th><th>${esc(tx('Nave · área'))}</th><th class="n">${esc(tx('Puntos'))}</th><th class="n">${esc(tx('Grasa por ronda'))}</th><th class="n">${esc(tx('Foto'))}</th></tr></thead><tbody>` +
+    l.map(r => `<tr data-eq="${esc(r.x.equipoId)}"><td><b>${esc(r.e.nombre)}</b></td><td>${esc([typeof fbPlantaDeEquipo === 'function' ? fbPlantaDeEquipo(r.e) : r.e.planta, r.e.localidad].filter(Boolean).join(' · '))}</td><td class="n">${r.x.puntos.length}</td><td class="n">${num(r.g, 1)} g</td><td class="n">${r.x.fotoV ? '✓' : '—'}</td></tr>`).join('') + '</tbody></table>'
+    : `<div class="vt-empty">${esc(tx('Todavía ninguna máquina tiene mapa de lubricación.'))}</div>`;
+  $('luLista').querySelectorAll('tr[data-eq]').forEach(tr => tr.onclick = () => { elegir(tr.dataset.eq); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+}
+
+// ── Formularios de mapa ──
+function lubOpciones(v) {
+  const l = [...LUBS.values()].filter(x => x.activo !== false || x.id === v).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+  return `<option value="">${esc(tx('Elige el lubricante'))}</option>` + l.map(x => `<option value="${esc(x.id)}"${x.id === v ? ' selected' : ''}>${esc(lubCorto(x))}</option>`).join('');
+}
+function abrirPunto(pid) {
+  const m = mapaDe(SEL), pts = puntosDe(SEL);
+  const p = pid ? pts.find(x => x.id === pid) : { n: pts.reduce((mx, x) => Math.max(mx, +x.n || 0), 0) + 1, unidad: 'copazos', cantidad: '', frecDias: 15, metodo: 'Pistola grasera', condicion: 'marcha' };
+  if (!p) return;
+  if (!pid && pts.length >= MAX_PUNTOS) { toast(tx('Máximo {n} puntos por máquina.').replace('{n}', MAX_PUNTOS), 'warn'); return; }
+  if (!LUBS.size) { toast(tx('Primero agrega los lubricantes en la pestaña Lubricantes.'), 'warn'); VISTA = 'lubs'; pintar(); return; }
+  let pos = p.x != null ? { x: +p.x, y: +p.y } : null;
+  const H = hoja(tx(pid ? 'Editar punto' : 'Agregar punto'), (EQ.get(SEL) || {}).nombre || '', `
+    <div class="g2"><div><label for="pN">${esc(tx('N° del punto'))}</label><input id="pN" type="number" min="1" max="999" inputmode="numeric" value="${esc(p.n)}"/></div>
+      <div><label for="pCond">${esc(tx('Condición'))}</label><select id="pCond">${opts(Object.entries(CONDICION), p.condicion, true)}</select></div></div>
+    <label for="pComp">${esc(tx('Componente'))} *</label><input id="pComp" maxlength="120" value="${esc(p.componente || '')}" placeholder="${esc(tx('Ej: Rodamiento motor lado libre'))}"/>
+    <label for="pLub">${esc(tx('Lubricante'))} *</label><select id="pLub">${lubOpciones(p.lubricanteId)}</select>
+    <div class="g2"><div><label for="pCant">${esc(tx('Cantidad'))}</label><input id="pCant" type="number" min="0" step="0.1" inputmode="decimal" value="${esc(p.cantidad)}"/></div>
+      <div><label for="pUni">${esc(tx('Unidad'))}</label><select id="pUni">${opts(UNIDADES.map(u => [u, u === 'copazos' ? 'copazos' : u === 'nivel' ? 'Revisar nivel' : u]), p.unidad, true)}</select></div></div>
+    <div class="lu-prev" id="pG"></div>
+    <div class="g2"><div><label for="pFrec">${esc(tx('Frecuencia (días)'))}</label><input id="pFrec" type="number" min="1" max="3650" inputmode="numeric" value="${esc(p.frecDias)}"/></div>
+      <div><label for="pMet">${esc(tx('Método'))}</label><select id="pMet">${opts(METODOS, p.metodo, true)}</select></div></div>
+    <label for="pNota">${esc(tx('Nota'))}</label><input id="pNota" maxlength="200" value="${esc(p.nota || '')}" placeholder="${esc(tx('Ej: limpiar la grasera antes de inyectar'))}"/>
+    ${fotoDe(SEL) ? `<label>${esc(tx('Ubicación en la foto (toca donde va el punto)'))}</label><div class="lu-ubicar" id="pFoto"><img src="${esc(fotoDe(SEL))}" alt=""/><span class="lu-pin" id="pPin" style="display:none;background:#D21F26"></span></div>` : `<p class="lu-note">${esc(tx('Cuando la máquina tenga foto, aquí podrás ubicar el punto sobre ella.'))}</p>`}
+    <div class="lu-acts">${pid ? `<button type="button" class="vt-btn" id="pDel">${ic('trash')}${esc(tx('Quitar del mapa'))}</button>` : ''}<button type="button" class="vt-btn" data-x>${esc(tx('Cancelar'))}</button><button type="button" class="vt-btn pri" id="pOk">${ic('check')}${esc(tx('Guardar'))}</button></div>`);
+  const pin = H.q('#pPin');
+  const ponPin = () => { if (!pin) return; if (pos) { pin.style.display = ''; pin.style.left = (pos.x * 100) + '%'; pin.style.top = (pos.y * 100) + '%'; pin.textContent = H.q('#pN').value || '?'; const l = lubDe(H.q('#pLub').value); pin.style.background = (l && l.color) || '#D21F26'; } else pin.style.display = 'none'; };
+  if (H.q('#pFoto')) H.q('#pFoto').addEventListener('click', ev => { const r = ev.currentTarget.getBoundingClientRect(); pos = { x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)) }; ponPin(); });
+  const prevG = () => { const t = { lubricanteId: H.q('#pLub').value, cantidad: H.q('#pCant').value, unidad: H.q('#pUni').value }; const g = gramosPunto(t); const l = lubDe(t.lubricanteId);
+    H.q('#pG').textContent = t.unidad === 'copazos' ? (l && +l.gCopazo > 0 ? tx('= {g} g por ronda ({c} g por copazo)').replace('{g}', num(g, 1)).replace('{c}', num(l.gCopazo, 2)) : tx('Ponle los gramos por copazo a este lubricante para calcular el consumo.')) : t.unidad === 'g' ? tx('= {g} g por ronda').replace('{g}', num(g, 1)) : tx('No se suma al consumo de grasa.'); ponPin(); };
+  ['#pLub', '#pCant', '#pUni', '#pN'].forEach(s => H.q(s).addEventListener('input', prevG)); prevG();
+  H.q('#pOk').onclick = async () => {
+    const { p: n, err } = normPunto({ id: p.id, n: H.q('#pN').value, componente: H.q('#pComp').value, lubricanteId: H.q('#pLub').value, cantidad: H.q('#pCant').value, unidad: H.q('#pUni').value,
+      frecDias: H.q('#pFrec').value, metodo: H.q('#pMet').value, condicion: H.q('#pCond').value, nota: H.q('#pNota').value,
+      x: pos ? Math.round(pos.x * 10000) / 10000 : null, y: pos ? Math.round(pos.y * 10000) / 10000 : null });
+    if (err.length) { toast(tx('Revisa: {e}').replace('{e}', err.join(', ')), 'warn'); return; }
+    if (pts.some(x => x.id !== n.id && +x.n === n.n)) { toast(tx('Ya hay un punto N° {n} en esta máquina.').replace('{n}', n.n), 'warn'); return; }
+    const l = pts.filter(x => x.id !== n.id); l.push(n);
+    H.q('#pOk').disabled = true;
+    // con conflicto se cierra: el formulario tiene la copia vieja y hay que abrirlo de nuevo
+    try { await guardarMapa(SEL, { puntos: l }); H.cerrar(); toast(tx('Guardado'), 'ok'); } catch (e) { if (e.conflicto) H.cerrar(); else H.q('#pOk').disabled = false; }
+  };
+  // Quitar pide un segundo toque (no hay papelera para puntos).
+  const del = H.q('#pDel'); if (del) del.onclick = async () => {
+    if (!del.dataset.ok) { del.dataset.ok = '1'; del.textContent = tx('Toca otra vez para quitar el punto {n}').replace('{n}', p.n); return; }
+    try { await guardarMapa(SEL, { puntos: pts.filter(x => x.id !== p.id) }); H.cerrar(); toast(tx('Punto quitado del mapa'), 'ok'); } catch (e) { if (e.conflicto) H.cerrar(); } };
+}
+function abrirDatos() {
+  const m = mapaDe(SEL) || {};
+  const H = hoja(tx('Datos del mapa'), (EQ.get(SEL) || {}).nombre || '', `
+    <div class="g2"><div><label for="dRev">${esc(tx('Revisión'))}</label><input id="dRev" type="number" min="1" max="999" value="${esc(m.rev || 1)}"/></div>
+      <div><label for="dFec">${esc(tx('Fecha'))}</label><input id="dFec" type="date" value="${esc(m.fecha || hoyF())}"/></div></div>
+    <label for="dEla">${esc(tx('Elaboró'))}</label><input id="dEla" maxlength="80" value="${esc(m.elaboro || yo())}"/>
+    <label for="dRevi">${esc(tx('Revisó'))}</label><input id="dRevi" maxlength="80" value="${esc(m.reviso || '')}"/>
+    <label for="dApr">${esc(tx('Aprobó'))}</label><input id="dApr" maxlength="80" value="${esc(m.aprobo || '')}"/>
+    ${m.fotoV ? `<label><input type="checkbox" id="dSinFoto" style="width:auto;min-height:0;margin-right:8px"/>${esc(tx('Quitar la foto'))}</label>` : ''}
+    <div class="lu-acts"><button type="button" class="vt-btn" data-x>${esc(tx('Cancelar'))}</button><button type="button" class="vt-btn pri" id="dOk">${ic('check')}${esc(tx('Guardar'))}</button></div>`);
+  H.q('#dOk').onclick = async () => {
+    const c = { rev: Math.max(1, Math.min(999, +H.q('#dRev').value | 0)), fecha: H.q('#dFec').value, elaboro: H.q('#dEla').value.trim(), reviso: H.q('#dRevi').value.trim(), aprobo: H.q('#dApr').value.trim() };
+    const sinFoto = H.q('#dSinFoto') && H.q('#dSinFoto').checked;
+    try { if (sinFoto) { await guardarFoto(SEL, ''); c.fotoV = 0; } await guardarMapa(SEL, c); H.cerrar(); toast(tx('Guardado'), 'ok'); } catch (e) { if (e.conflicto) H.cerrar(); }
+  };
+}
+// Foto comprimida a JPEG (máx. 1200 px de ancho y ~200 KB) para guardarla sin Storage.
+function comprimir(file) {
+  return new Promise((ok, mal) => {
+    const r = new FileReader();
+    r.onerror = () => mal(new Error(tx('No se pudo leer la imagen.')));
+    r.onload = () => { const img = new Image(); img.onerror = () => mal(new Error(tx('No se pudo leer la imagen.')));
+      img.onload = () => { let w = img.width, h = img.height; const max = 1200; if (w > max) { h = Math.round(h * max / w); w = max; }
+        const c = document.createElement('canvas'); let data = '';
+        for (const [esc2, q] of [[1, .72], [1, .55], [.8, .55], [.65, .5], [.5, .45]]) { c.width = Math.round(w * esc2); c.height = Math.round(h * esc2); const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height); data = c.toDataURL('image/jpeg', q); if (data.length <= MAX_FOTO) break; }
+        if (data.length > MAX_FOTO) mal(new Error(tx('La foto es muy pesada aun comprimida. Prueba con otra.'))); else ok(data); };
+      img.src = r.result; };
+    r.readAsDataURL(file);
+  });
+}
+// Fotos: /lubricacion_fotos/{equipoId}. El mapa solo guarda fotoV (0 = sin foto; sube en cada cambio).
+const fotoDe = id => { const f = FOTOS.get(id); return f && f.v === ((mapaDe(id) || {}).fotoV || 0) ? f.data : ''; };
+async function cargarFoto(id) {
+  const v = (mapaDe(id) || {}).fotoV || 0;
+  if (!v || (FOTOS.has(id) && FOTOS.get(id).v === v)) return;
+  try { const d = await db.collection('lubricacion_fotos').doc(id).get(); FOTOS.set(id, { v, data: d.exists ? String((d.data() || {}).data || '') : '' }); }
+  catch (e) { console.warn('foto de lubricación:', e.message); FOTOS.set(id, { v, data: '' }); }
+}
+async function guardarFoto(id, data) {
+  await db.collection('lubricacion_fotos').doc(id).set({ equipoId: id, data, actualizadoPor: String(yo()).slice(0, 100), actualizadoPorUid: window.currentUser.uid, actualizadoEn: firebase.firestore.FieldValue.serverTimestamp() });
+}
+async function subirFoto(file) {
+  if (!file) return;
+  const id = SEL;
+  try { const data = await comprimir(file); await guardarFoto(id, data); const v = ((mapaDe(id) || {}).fotoV || 0) + 1; FOTOS.set(id, { v, data }); await guardarMapa(id, { fotoV: v });
+    toast(tx('Foto guardada. Ahora abre cada punto y toca su ubicación.'), 'ok'); }
+  catch (e) { if (!e.avisado) toast(tx('No se pudo guardar: {e}').replace('{e}', e.message), 'error'); }
+}
+function docMapa(id, cambios) {
+  const e = EQ.get(id), m = Object.assign({}, mapaDe(id) || {}, cambios);
+  return { equipoId: id, equipo: String(e.nombre || '').slice(0, 100), planta: String((typeof fbPlantaDeEquipo === 'function' ? fbPlantaDeEquipo(e) : e.planta) || '').slice(0, 80), area: String(e.localidad || '').slice(0, 80),
+    fotoV: Math.max(0, Math.min(1000000, +m.fotoV | 0)),
+    ver: (+((mapaDe(id) || {}).ver) | 0) + 1,
+    rev: Math.max(1, Math.min(999, +m.rev | 0 || 1)), fecha: /^\d{4}-\d{2}-\d{2}$/.test(m.fecha || '') ? m.fecha : hoyF(),
+    elaboro: String(m.elaboro || '').slice(0, 80), reviso: String(m.reviso || '').slice(0, 80), aprobo: String(m.aprobo || '').slice(0, 80),
+    puntos: (m.puntos || []).map(p => normPunto(p).p),
+    actualizadoPor: String(yo()).slice(0, 100), actualizadoPorUid: window.currentUser.uid, actualizadoEn: firebase.firestore.FieldValue.serverTimestamp() };
+}
+// Guarda el mapa completo. Quien llama ya validó los puntos (normPunto) y el máximo de 80.
+// ver: versión del mapa (sube 1 en cada guardado; las reglas lo exigen). Se guarda en una
+// transacción: si en el servidor hay otra versión (otro Encargado lo cambió, o la pantalla
+// se abrió con datos viejos), no se escribe, se recarga el mapa y se avisa.
+async function guardarMapa(id, cambios, o) {
+  const silencio = o && o.sinPintar;
+  const falla = m => { const e = new Error(m); e.avisado = !silencio; if (!silencio) toast(m, 'warn'); return e; };
+  if (!LEIDO) throw falla(tx('No se pudieron leer los mapas. Recarga la pantalla antes de editar.'));
+  const d = docMapa(id, cambios);
+  if (d.puntos.length > MAX_PUNTOS) throw falla(tx('Máximo {n} puntos por máquina.').replace('{n}', MAX_PUNTOS));
+  const ref = db.collection('lubricacion_mapas').doc(id);
+  let fresco = null;
+  try {
+    await db.runTransaction(async t => {
+      const s = await t.get(ref);
+      const vServ = s.exists ? (+(s.data() || {}).ver | 0) : 0;
+      if (vServ !== d.ver - 1) { fresco = s.exists ? s.data() : null; throw new Error('version'); }
+      t.set(ref, d);
+    });
+    MAPAS.set(id, d); if (!silencio) { opcionesEquipos(); pintar(); }
+  } catch (err) {
+    if (err.message === 'version') {
+      if (fresco) MAPAS.set(id, fresco); else MAPAS.delete(id);
+      opcionesEquipos(); pintar();
+      const e2 = falla(tx('Otra persona cambió este mapa. Se recargó: revisa y vuelve a guardar.')); e2.conflicto = true; throw e2;
+    }
+    if (!silencio) toast(tx('No se pudo guardar: {e}').replace('{e}', err.message), 'error');
+    err.avisado = !silencio; throw err;
+  }
+}
+
+// ── Catálogo de lubricantes ──
+function pintarLubs() {
+  $('luLubActs').innerHTML = EDITA ? `<button type="button" class="vt-btn pri" id="luAddL">${ic('plus')}${esc(tx('Agregar lubricante'))}</button>` : '';
+  if ($('luAddL')) $('luAddL').onclick = () => abrirLub(null);
+  const l = [...LUBS.values()].sort((a, b) => (a.activo === false) - (b.activo === false) || String(a.nombre).localeCompare(String(b.nombre), 'es'));
+  const usos = new Map(); MAPAS.forEach(m => (m.puntos || []).forEach(p => usos.set(p.lubricanteId, (usos.get(p.lubricanteId) || 0) + 1)));
+  $('luLubs').innerHTML = l.length ? `<table class="lu-tabla"><thead><tr><th class="n">${esc(tx('Símbolo'))}</th><th>${esc(tx('Nombre'))}</th><th>${esc(tx('Tipo'))}</th><th>${esc(tx('Grado'))}</th><th>${esc(tx('Espesante'))}</th><th>${esc(tx('Aceite base'))}</th><th>DIN 51825</th><th class="n">${esc(tx('Temp. máx.'))}</th><th class="n">${esc(tx('g por copazo'))}</th><th>${esc(tx('Fabricante'))}</th><th class="n">${esc(tx('Puntos'))}</th></tr></thead><tbody>` +
+    l.map(x => `<tr data-l="${esc(x.id)}" class="${x.activo === false ? 'lu-off' : ''}"><td class="n"><span class="lu-sym" style="background:${esc(x.color)}"></span></td><td><b>${esc(x.nombre)}</b>${x.activo === false ? ` <small>(${esc(tx('inactivo'))})</small>` : ''}${x.aditivos ? `<br><small style="color:var(--color-muted)">${esc(x.aditivos)}</small>` : ''}</td><td>${esc(tx(TIPOS[x.tipo] || ''))}</td><td>${esc(gradoTxt(x, true) || '—')}</td><td>${esc(x.tipo === 'grasa' ? tx(x.espesante || '—') : '—')}</td><td>${esc(tx(BASES[x.base] || '—'))}</td><td>${esc(x.din || '—')}</td><td class="n">${x.tempMax ? esc(x.tempMax) + ' °C' : '—'}</td><td class="n">${+x.gCopazo > 0 ? num(x.gCopazo, 2) + ' g' : '—'}</td><td>${esc(x.fabricante || '—')}</td><td class="n">${usos.get(x.id) || 0}</td></tr>`).join('') + '</tbody></table>'
+    : `<div class="vt-empty">${esc(tx(EDITA ? 'Todavía no hay lubricantes. Toca "Agregar lubricante" y empieza por los que más se usan.' : 'Todavía no hay lubricantes en el catálogo.'))}</div>`;
+  $('luLubs').querySelectorAll('tr[data-l]').forEach(tr => tr.onclick = () => { if (EDITA) abrirLub(tr.dataset.l); });
+}
+function abrirLub(lid) {
+  const x = lid ? lubDe(lid) : { tipo: 'grasa', base: 'mineral', nlgi: '2', isoVg: '', espesante: 'Litio', color: COLORES[LUBS.size % COLORES.length], activo: true };
+  if (!x) return;
+  let color = x.color;
+  const H = hoja(tx(lid ? 'Editar lubricante' : 'Agregar lubricante'), '', `
+    <label for="lNom">${esc(tx('Nombre comercial'))} *</label><input id="lNom" maxlength="80" value="${esc(x.nombre || '')}" placeholder="${esc(tx('Ej: Grasa EP2 multipropósito'))}"/>
+    <div class="g2"><div><label for="lTipo">${esc(tx('Tipo'))}</label><select id="lTipo">${opts(Object.entries(TIPOS), x.tipo, true)}</select></div>
+      <div><label for="lBase">${esc(tx('Aceite base'))}</label><select id="lBase">${opts(Object.entries(BASES), x.base, true)}</select></div></div>
+    <div class="g2"><div id="bNlgi"><label for="lNlgi">${esc(tx('Grado NLGI'))}</label><select id="lNlgi">${opts(NLGI, x.nlgi)}</select></div>
+      <div><label for="lIso" id="lIsoL">${esc(tx('ISO VG'))}</label><select id="lIso"><option value="">—</option>${opts(ISOVG, x.isoVg)}</select></div></div>
+    <div id="bGrasa"><label for="lEsp">${esc(tx('Espesante'))}</label><select id="lEsp">${opts(ESPESANTES.map(s => [s, s]), x.espesante, true)}</select>
+      <div class="g2"><div><label for="lDin">${esc(tx('Designación DIN 51825'))}</label><input id="lDin" maxlength="20" value="${esc(x.din || '')}" placeholder="KP2K-20"/></div>
+        <div><label for="lGc">${esc(tx('Gramos por copazo'))}</label><input id="lGc" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="${esc(x.gCopazo || '')}" placeholder="1.3"/></div></div>
+      <p class="lu-note">${esc(tx('Para saberlo: pese 10 copazos de la pistola y divida entre 10. Repita cada 3 meses.'))}</p></div>
+    <div class="g2"><div><label for="lTmp">${esc(tx('Temperatura máxima (°C)'))}</label><input id="lTmp" type="number" min="-60" max="400" inputmode="numeric" value="${esc(x.tempMax || '')}"/></div>
+      <div><label for="lFab">${esc(tx('Fabricante'))}</label><input id="lFab" maxlength="60" value="${esc(x.fabricante || '')}"/></div></div>
+    <label for="lAdi">${esc(tx('Aditivos'))}</label><input id="lAdi" maxlength="120" value="${esc(x.aditivos || '')}" placeholder="${esc(tx('Ej: EP, antioxidante, antiherrumbre'))}"/>
+    <label>${esc(tx('Símbolo (color de la etiqueta)'))}</label><div class="lu-colores" id="lCol">${COLORES.map(c => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>
+    ${lid ? `<label><input type="checkbox" id="lAct" style="width:auto;min-height:0;margin-right:8px"${x.activo !== false ? ' checked' : ''}/>${esc(tx('Activo (se puede asignar a puntos nuevos)'))}</label>` : ''}
+    <div class="lu-acts"><button type="button" class="vt-btn" data-x>${esc(tx('Cancelar'))}</button><button type="button" class="vt-btn pri" id="lOk">${ic('check')}${esc(tx('Guardar'))}</button></div>`);
+  const pintaCol = () => H.q('#lCol').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === color));
+  H.q('#lCol').querySelectorAll('button').forEach(b => b.onclick = () => { color = b.dataset.c; pintaCol(); }); pintaCol();
+  const porTipo = () => { const g = H.q('#lTipo').value === 'grasa'; H.q('#bNlgi').hidden = !g; H.q('#bGrasa').hidden = !g; H.q('#lIsoL').textContent = tx(g ? 'ISO VG del aceite base' : 'ISO VG'); };
+  H.q('#lTipo').addEventListener('change', porTipo); porTipo();
+  H.q('#lOk').onclick = async () => {
+    const g = H.q('#lTipo').value === 'grasa';
+    const d = { nombre: H.q('#lNom').value.trim().slice(0, 80), tipo: g ? 'grasa' : 'aceite', base: H.q('#lBase').value, nlgi: g ? H.q('#lNlgi').value : '', isoVg: +H.q('#lIso').value || 0,
+      espesante: g ? H.q('#lEsp').value : '', din: g ? H.q('#lDin').value.trim().toUpperCase().slice(0, 20) : '', gCopazo: g ? Math.max(0, Math.min(100, +H.q('#lGc').value || 0)) : 0,
+      tempMax: H.q('#lTmp').value === '' ? 0 : Math.max(-60, Math.min(400, +H.q('#lTmp').value | 0)), fabricante: H.q('#lFab').value.trim().slice(0, 60), aditivos: H.q('#lAdi').value.trim().slice(0, 120),
+      color: COLORES.includes(color) ? color : COLORES[0], activo: H.q('#lAct') ? H.q('#lAct').checked : true,
+      actualizadoPor: String(yo()).slice(0, 100), actualizadoPorUid: window.currentUser.uid, actualizadoEn: firebase.firestore.FieldValue.serverTimestamp() };
+    if (!d.nombre) { toast(tx('Falta el nombre.'), 'warn'); return; }
+    if ([...LUBS.values()].some(o => o.id !== lid && norm(o.nombre) === norm(d.nombre))) { toast(tx('Ya hay un lubricante con ese nombre.'), 'warn'); return; }
+    const id = lid || nuevoId();
+    H.q('#lOk').disabled = true;
+    try { await db.collection('lubricantes').doc(id).set(d); LUBS.set(id, Object.assign({ id }, d)); H.cerrar(); toast(tx('Guardado'), 'ok'); pintar(); }
+    catch (err) { H.q('#lOk').disabled = false; toast(tx('No se pudo guardar: {e}').replace('{e}', err.message), 'error'); }
+  };
+}
+
+// ── Carga desde Excel ──
+const COLS = ['Equipo', 'N°', 'Componente', 'Lubricante', 'Cantidad', 'Unidad', 'Frecuencia (días)', 'Método', 'Condición', 'Nota'];
+async function cargarXlsx() {
+  if (window.XLSX) return;
+  await new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => mal(new Error(tx('No se pudo cargar el lector de Excel. Revisa la conexión.'))); document.head.appendChild(s); });
+}
+async function plantilla() {
+  try { await cargarXlsx(); } catch (e) { toast(e.message, 'error'); return; }
+  const lub = [...LUBS.values()].find(x => x.activo !== false && x.tipo === 'grasa');
+  const filas = [COLS, [EQUIPOS[0] ? EQUIPOS[0].nombre : tx('Nombre exacto del equipo'), 1, tx('Ej: Rodamiento motor lado libre').replace(/^[^:]*:\s*/, ''), lub ? lub.nombre : tx('Nombre exacto del lubricante'), 8, 'copazos', 15, 'Pistola grasera', 'marcha', tx('Ejemplo: borre esta fila')]];
+  const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet(filas); ws['!cols'] = [28, 6, 34, 30, 10, 10, 16, 18, 12, 30].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, 'Puntos');
+  const ayuda = [[tx('Columna'), tx('Valores')], ['Unidad', UNIDADES.join(', ')], ['Método', METODOS.join(', ')], ['Condición', 'marcha, parada'], ['Lubricante', [...LUBS.values()].filter(x => x.activo !== false).map(x => x.nombre).join(', ') || tx('(agréguelos primero en la app)')]];
+  const ws2 = XLSX.utils.aoa_to_sheet(ayuda); ws2['!cols'] = [{ wch: 14 }, { wch: 110 }]; XLSX.utils.book_append_sheet(wb, ws2, 'Ayuda');
+  XLSX.writeFile(wb, 'Plantilla_Puntos_Lubricacion.xlsx');
+}
+function buscarEquipo(nom) {
+  const id = typeof fbEquipoIdPorNombre === 'function' ? fbEquipoIdPorNombre(nom) : '';
+  if (id && EQ.has(id)) return id;
+  const k = norm(nom); const e = EQUIPOS.find(x => norm(x.nombre) === k); return e ? e.id : '';
+}
+const buscarLub = nom => { const k = norm(nom); const l = [...LUBS.values()].find(x => norm(x.nombre) === k); return l ? l.id : ''; };
+async function leerArchivo(file) {
+  if (!file) return;
+  try {
+    await cargarXlsx();
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const filas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, blankrows: false, defval: '' });
+    if (!filas.length) throw new Error(tx('El archivo está vacío.'));
+    const cab = filas[0].map(norm); const col = c => cab.indexOf(norm(c));
+    const idx = { eq: col('Equipo'), n: Math.max(col('N°'), col('No'), col('N')), comp: col('Componente'), lub: col('Lubricante'), cant: col('Cantidad'), uni: col('Unidad'), frec: Math.max(col('Frecuencia (días)'), col('Frecuencia (dias)'), col('Frecuencia')), met: Math.max(col('Método'), col('Metodo')), cond: Math.max(col('Condición'), col('Condicion')), nota: col('Nota') };
+    if (idx.eq < 0 || idx.comp < 0 || idx.lub < 0) throw new Error(tx('Faltan columnas: Equipo, Componente y Lubricante son obligatorias. Use la plantilla.'));
+    const v = (f, i) => i < 0 ? '' : String(f[i] == null ? '' : f[i]).trim();
+    const vistos = new Set(), cuenta = new Map();
+    IMPORT = filas.slice(1).filter(f => f.some(c => String(c).trim())).map((f, i) => {
+      const equipo = v(f, idx.eq), lub = v(f, idx.lub), equipoId = buscarEquipo(equipo);
+      const { p, err } = normPunto({ n: v(f, idx.n), componente: v(f, idx.comp), lubricanteId: buscarLub(lub), cantidad: v(f, idx.cant), unidad: v(f, idx.uni) || 'copazos',
+        frecDias: v(f, idx.frec), metodo: v(f, idx.met) || 'Pistola grasera', condicion: v(f, idx.cond), nota: v(f, idx.nota) });
+      if (!equipoId) err.unshift(tx('equipo no encontrado'));
+      else if (p.n >= 1) {
+        const k = equipoId + '|' + p.n;
+        if (vistos.has(k)) err.push(tx('N° repetido en el archivo'));
+        vistos.add(k);
+      }
+      if (equipoId && !err.length) {
+        // cuántos puntos tendrá la máquina: los que ya tiene + los nuevos N° del archivo
+        if (!cuenta.has(equipoId)) cuenta.set(equipoId, new Set(puntosDe(equipoId).map(x => +x.n)));
+        const c = cuenta.get(equipoId);
+        if (!c.has(p.n) && c.size >= MAX_PUNTOS) err.push(tx('pasa de {max} puntos en esta máquina').replace('{max}', MAX_PUNTOS)); else c.add(p.n);
+      }
+      return Object.assign(p, { fila: i + 2, equipo, equipoId, lub, errores: err }); });
+    pintar();
+  } catch (e) { toast(e.message, 'error'); }
+  finally { $('luArchivo').value = ''; }
+}
+function pintarImport() {
+  if (!IMPORT) { $('luImport').innerHTML = ''; return; }
+  const ok = IMPORT.filter(r => !r.errores.length), mal = IMPORT.length - ok.length;
+  const maqs = new Set(ok.map(r => r.equipoId)).size;
+  $('luImport').innerHTML = `<div class="lu-prev" style="margin:10px 0">${esc(tx('{ok} puntos listos en {m} máquina(s) · {mal} con error (no se cargan).').replace('{ok}', ok.length).replace('{m}', maqs).replace('{mal}', mal))}</div>
+    <table class="lu-tabla"><thead><tr><th class="n">${esc(tx('Fila'))}</th><th>${esc(tx('Equipo'))}</th><th class="n">N°</th><th>${esc(tx('Componente'))}</th><th>${esc(tx('Lubricante'))}</th><th class="n">${esc(tx('Cantidad'))}</th><th class="n">${esc(tx('Días'))}</th><th>${esc(tx('Estado'))}</th></tr></thead><tbody>` +
+    IMPORT.map(r => `<tr class="${r.errores.length ? 'lu-err' : ''}"><td class="n">${r.fila}</td><td>${esc(r.equipo)}</td><td class="n">${r.n || '—'}</td><td>${esc(r.componente)}</td><td>${esc(r.lub)}</td><td class="n">${esc(r.unidad === 'nivel' ? tx('Revisar nivel') : num(r.cantidad, 1) + ' ' + tx(r.unidad || ''))}</td><td class="n">${r.frecDias || '—'}</td><td>${r.errores.length ? esc(r.errores.join(', ')) : '✓'}</td></tr>`).join('') + '</tbody></table>' +
+    (ok.length ? `<div class="lu-acts" style="margin-top:12px"><button type="button" class="vt-btn" id="luCanc">${esc(tx('Cancelar'))}</button><button type="button" class="vt-btn pri" id="luConf">${ic('check')}${esc(tx('Guardar {n} puntos').replace('{n}', ok.length))}</button></div>` : '');
+  if ($('luCanc')) $('luCanc').onclick = () => { IMPORT = null; pintar(); };
+  if ($('luConf')) $('luConf').onclick = confirmarImport;
+}
+async function confirmarImport() {
+  const ok = IMPORT.filter(r => !r.errores.length); const porEq = new Map();
+  ok.forEach(r => { if (!porEq.has(r.equipoId)) porEq.set(r.equipoId, []); porEq.get(r.equipoId).push(r); });
+  $('luConf').disabled = true;
+  let hechos = 0, fallos = 0; const pendientes = [];
+  for (const [id, filas] of porEq) {
+    const pts = puntosDe(id);
+    filas.forEach(r => { const ya = pts.find(p => +p.n === r.n); const n = { id: ya ? ya.id : nuevoId(), n: r.n, componente: r.componente, lubricanteId: r.lubricanteId, cantidad: r.cantidad, unidad: r.unidad, frecDias: r.frecDias, metodo: r.metodo, condicion: r.condicion, nota: r.nota };
+      if (ya && ya.x != null) { n.x = ya.x; n.y = ya.y; }
+      const i = pts.indexOf(ya); if (i >= 0) pts[i] = n; else pts.push(n); });
+    try { await guardarMapa(id, { puntos: pts }, { sinPintar: true }); hechos += filas.length; }
+    catch (e) { fallos += filas.length; filas.forEach(r => pendientes.push(Object.assign(r, { errores: [e.message] }))); console.warn('lubricación', id, e.message); }
+  }
+  IMPORT = pendientes.length ? pendientes : null; opcionesEquipos();
+  toast(tx('{n} puntos guardados.').replace('{n}', hechos) + (fallos ? ' ' + tx('{n} no se pudieron guardar.').replace('{n}', fallos) : ''), fallos ? 'warn' : 'ok');
+  VISTA = pendientes.length ? 'excel' : 'mapas'; pintar();
+}
+
+async function elegir(id) {
+  SEL = id; $('luEquipo').value = id; lsSet('luEquipo', id);
+  if (history.replaceState) history.replaceState(null, '', '?equipo=' + encodeURIComponent(id));
+  pintar();
+  if (id && (mapaDe(id) || {}).fotoV && !fotoDe(id)) { await cargarFoto(id); if (SEL === id) pintar(); }
+}
+function opcionesEquipos() {
+  $('luEquipo').innerHTML = `<option value="">${esc(tx('Elige la máquina'))}</option>` + EQUIPOS.map(e => { const n = ((mapaDe(e.id) || {}).puntos || []).length; return `<option value="${esc(e.id)}"${e.id === SEL ? ' selected' : ''}>${esc(e.nombre)}${n ? ' · ' + n + ' ' + esc(tx('puntos')) : ''}</option>`; }).join('');
+}
+$('luEquipo').addEventListener('change', () => elegir($('luEquipo').value));
+$('luPrint').onclick = () => window.print();
+$('luTabs').querySelectorAll('button').forEach(b => b.onclick = () => { VISTA = b.dataset.t; lsSet('luVista', VISTA); pintar(); });
+$('luPlantilla').onclick = plantilla;
+$('luElegir').onclick = () => $('luArchivo').click();
+$('luArchivo').onchange = ev => leerArchivo(ev.target.files && ev.target.files[0]);
+window.addEventListener('idioma-cambiado', () => { opcionesEquipos(); pintar(); });
+window.fbReady.then(async () => {
+  EDITA = userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO');
+  $('luTabExcel').hidden = !EDITA;
+  try { const c = await fbEquiposCatalogo(false); EQUIPOS = (c && c.docs ? c.docs.map(x => Object.assign({ id: x.id }, x.data())) : []).filter(e => e.activo !== false && (typeof fbEquipoEnNave !== 'function' || fbEquipoEnNave(e))); } catch (e) { EQUIPOS = []; }
+  EQUIPOS.sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true }));
+  EQUIPOS.forEach(e => EQ.set(e.id, e));
+  const [sl, sm] = await Promise.all([db.collection('lubricantes').get().catch(e => { console.warn('lubricantes:', e.message); return null; }), db.collection('lubricacion_mapas').get().catch(e => { console.warn('mapas:', e.message); return null; })]);
+  if (sl) sl.docs.forEach(d => LUBS.set(d.id, Object.assign({ id: d.id }, d.data())));
+  if (sm) sm.docs.forEach(d => MAPAS.set(d.id, d.data()));
+  LEIDO = !!(sl && sm);
+  if (!LEIDO && EDITA) toast(tx('No se pudieron leer los mapas. Recarga la pantalla antes de editar.'), 'warn');
+  if (typeof fbOnNaveCambio === 'function') fbOnNaveCambio(() => location.reload());
+  const v = lsGet('luVista'); VISTA = ['mapas', 'lubs'].includes(v) || (v === 'excel' && EDITA) ? v : 'mapas';
+  const q = new URLSearchParams(location.search).get('equipo') || lsGet('luEquipo') || '';
+  SEL = q && EQ.has(q) ? q : '';
+  opcionesEquipos();
+  if (SEL) elegir(SEL); else pintar();
+}).catch(() => {});
+</script>
+</body>
+</html>

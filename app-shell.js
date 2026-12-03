@@ -18,9 +18,9 @@
   // (v74) Otra empresa: su nombre en el título de la pestaña en vez de VoidTech (firebase-config.js).
   if (window.VT_EMPRESA) document.title = VT_EMPRESA.titulo(document.title);
   const PAGINA = location.pathname.split('/').pop() || 'index.html';
-  const ADM = 'ADMINISTRADOR', ENC = 'ENCARGADO_MANTENIMIENTO', SUP = 'SUPERVISOR', TEC = 'TECNICO', ALM = 'ALMACEN', RH = 'RRHH', OP = 'OPERADOR';
+  const ADM = 'ADMINISTRADOR', ENC = 'ENCARGADO_MANTENIMIENTO', SUP = 'SUPERVISOR', TEC = 'TECNICO', ALM = 'ALMACEN', RH = 'RRHH', OP = 'OPERADOR', LUB = 'LUBRICADOR'; // (v78) LUB: rol Lubricador
   const MANT = [ADM, ENC, SUP, TEC];
-  const TODOS = [ADM, ENC, SUP, TEC, ALM, RH, OP];
+  const TODOS = [ADM, ENC, SUP, TEC, ALM, RH, OP, LUB];
 
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = s => (typeof fbEsc === 'function' ? fbEsc(s) : String(s == null ? '' : s).replace(/[&<>"'`]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c])));
@@ -44,6 +44,7 @@
     { id: 'checklist', href: 'checklist.html', ic: 'clipboard-check', k: 'p_checklist', d: 'd_checklist', g: 'g_operacion', roles: MANT },
     { id: 'hoja-vida', href: 'hoja-vida.html', ic: 'cog', k: 'p_hojaVida', d: 'd_hojaVida', g: 'g_equipos', roles: MANT },
     { id: 'unifilar', href: 'unifilar.html', ic: 'zap', k: 'p_unifilar', d: 'd_unifilar', g: 'g_equipos', roles: MANT, alias: ['electrico', 'tablero', 'breaker', 'interruptor', 'single-line'] },
+    { id: 'lubricacion', href: 'lubricacion.html', ic: 'pin', k: 'p_lubricacion', d: 'd_lubricacion', g: 'g_equipos', roles: MANT.concat([LUB]), alias: ['lubricacion', 'grasa', 'aceite', 'engrase', 'nlgi', 'iso vg', 'lubrication', 'grease'] }, // (v78)
     { id: 'amef', href: 'amef.html', ic: 'layers', k: 'p_amef', d: 'd_amef', g: 'g_equipos', roles: MANT, alias: ['fmea', 'modo de falla', 'rcm', 'npr', 'rpn'] },
     { id: 'habilidades', href: 'habilidades.html', ic: 'award', k: 'p_habilidades', d: 'd_habilidades', g: 'g_gestion', roles: MANT, alias: ['competencias', 'certificaciones', 'skills', 'capacitacion'] },
     { id: 'etiquetas', href: 'etiquetas-qr.html', ic: 'qr', k: 'p_etiquetas', d: 'd_etiquetas', g: 'g_equipos', roles: [ADM, ENC, SUP] },
@@ -52,6 +53,7 @@
     { id: 'almacen', href: 'almacen.html', ic: 'package', k: 'p_almacen', d: 'd_almacen', g: 'g_almacen', roles: MANT.concat([ALM]), alias: ['inventario', 'repuestos', 'solicitudes', 'compras'] },
     { id: 'repuestos', href: 'repuestos.html', ic: 'tag', k: 'p_repuestos', d: 'd_repuestos', g: 'g_almacen', roles: MANT.concat([ALM]), alias: ['repuestos por maquina', 'piezas', 'codigo', 'spare parts', 'tabla dinamica'] }, // (v73)
     { id: 'herramientas', href: 'herramientas.html', ic: 'hammer', k: 'p_herramientas', d: 'd_herramientas', g: 'g_almacen', roles: [ADM, ENC, SUP, TEC, ALM, RH] },
+    { id: 'criticos', href: 'criticos.html', ic: 'shield', k: 'p_criticos', d: 'd_criticos', g: 'g_gestion', roles: [ADM, ENC, SUP], alias: ['equipos criticos', 'criticidad', 'contingencia', 'linea unica', 'repuestos criticos', 'critical assets', 'contingency'] }, // (v79) equipos críticos, preventivo y repuestos
     { id: 'analisis', href: 'analisis.html', ic: 'chart', k: 'p_analisis', d: 'd_analisis', g: 'g_gestion', roles: MANT },
     { id: 'incentivos', href: 'incentivos.html', ic: 'coins', k: 'p_incentivos', d: 'd_incentivos', g: 'g_gestion', roles: [ADM] },
     { id: 'rentabilidad', href: 'rentabilidad.html', ic: 'pie', k: 'p_rentabilidad', d: 'd_rentabilidad', g: 'g_gestion', roles: [ADM] },
@@ -72,6 +74,7 @@
     if ([SUP, ENC, ADM].includes(r)) return [['index', 'home', 'tab_hoy', 'index.html'], ['bitacora', 'clipboard', 'tab_trabajos', 'bitacora.html'], ['fab', 'plus', 'tab_nuevo', 'nuevo'], ['analisis', 'chart', 'tab_reportes', 'analisis.html'], ['mas', 'grid', 'tab_mas', 'mas']];
     if (r === ALM) return [['index', 'home', 'tab_hoy', 'index.html'], ['almacen', 'package', 'tab_almacen', 'almacen.html'], ['fab', 'scan', 'tab_escanear', 'scan'], ['herramientas', 'hammer', 'tab_herramientas', 'herramientas.html'], ['mas', 'grid', 'tab_mas', 'mas']];
     if (r === RH) return [['index', 'home', 'tab_hoy', 'index.html'], ['herramientas', 'hammer', 'tab_herramientas', 'herramientas.html#rrhh'], ['mas', 'grid', 'tab_mas', 'mas']];
+    if (r === LUB) return [['lubricacion', 'pin', 'tab_lubricacion', 'lubricacion.html'], ['mas', 'grid', 'tab_mas', 'mas']]; // (v78)
     if (r === OP) return [['reportar', 'siren', 'tab_reportar', 'reportar.html'], ['mis-reportes', 'list', 'tab_misReportes', 'reportar.html#estado'], ['mas', 'grid', 'tab_mas', 'mas']];
     return [['index', 'home', 'tab_hoy', 'index.html'], ['mas', 'grid', 'tab_mas', 'mas']];
   }

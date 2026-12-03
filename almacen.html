@@ -347,7 +347,7 @@
     <div class="section-hdr" style="margin-top:22px;"><h2>Mínimo y máximo sugeridos</h2>
       <button class="btn sm" id="mmCalc" type="button"><span data-icon="chart"></span> <span>Calcular con el consumo real</span></button></div>
     <div class="hdr-sub" style="margin-bottom:8px;">Con las salidas de los últimos 180 días: mínimo = lo que se gasta mientras llega el pedido + stock de seguridad (95 %); máximo = mínimo + lo que se gasta en un ciclo de compra. Lee los movimientos una sola vez, al tocar el botón.</div>
-    <div class="mm-cfg"><label>Tiempo de entrega (días) <input id="mmLT" type="number" min="1" max="365" value="15"></label><label>Compra cada (días) <input id="mmCiclo" type="number" min="1" max="365" value="30"></label></div>
+    <div class="mm-cfg"><label>Tiempo de entrega si el repuesto no tiene el suyo (días) <input id="mmLT" type="number" min="1" max="365" value="15"></label><label>Compra cada (días) <input id="mmCiclo" type="number" min="1" max="365" value="30"></label></div>
     <div id="mmRes"></div>
   </section>
 </div>
@@ -373,6 +373,8 @@
       <div class="form-field"><label>Costo unitario (opcional)</label><input id="rp-precio" type="number" min="0" step="0.01" placeholder="Ej: 25.50"></div>
       <div class="form-field"><label>Mínimo (alerta stock bajo)</label><input id="rp-min" type="number" min="0" placeholder="Ej: 5"></div>
       <div class="form-field"><label>Máximo (tope a comprar)</label><input id="rp-max" type="number" min="0" placeholder="Ej: 30"></div>
+      <!-- (3 dic 2026, v79) días que tarda en llegar al pedirlo (Equipos críticos y mínimo sugerido) -->
+      <div class="form-field"><label>Tiempo de entrega (días)</label><input id="rp-te" type="number" min="1" max="365" placeholder="Ej: 15"></div>
       <div class="form-field full">
         <label>Foto del repuesto</label>
         <input type="file" id="rp-imagen-camera" accept="image/*" capture="environment" style="display:none" onchange="handleImageUpload(event)">
@@ -516,6 +518,12 @@ function partKey(p){
   // M16") se fusionaban por error como si fueran la misma pieza.
   return normalizeKey(p.r) + '|' + normalizeKey(p.t) + '|' + normalizeKey(p.m || p.d || '');
 }
+// Al unir dos repuestos iguales, los números que faltan en uno se toman del otro.
+// (v79: una sola lista; agrega te = tiempo de entrega en días)
+const CAMPOS_NUM_REP = ['cm','pu','min','max','te'];
+function llenarVacios(destino, origen){
+  CAMPOS_NUM_REP.forEach(k=>{ if((destino[k]==null||destino[k]==='') && origen[k]!=null) destino[k] = origen[k]; });
+}
 function mergeRepuestoInto(list, incoming){
   const key = partKey(incoming);
   const existing = list.find(p => partKey(p) === key);
@@ -524,10 +532,7 @@ function mergeRepuestoInto(list, incoming){
   const addQ = incoming.q!=null ? parseFloat(incoming.q) : null;
   if(prevQ!=null || addQ!=null) existing.q = (prevQ||0) + (addQ||0);
   ['t','m','d','u'].forEach(k=>{ if(!existing[k] && incoming[k]) existing[k] = incoming[k]; });
-  if((existing.cm==null||existing.cm==='') && incoming.cm!=null) existing.cm = incoming.cm;
-  if((existing.pu==null||existing.pu==='') && incoming.pu!=null) existing.pu = incoming.pu;
-  if((existing.min==null||existing.min==='') && incoming.min!=null) existing.min = incoming.min;
-  if((existing.max==null||existing.max==='') && incoming.max!=null) existing.max = incoming.max;
+  llenarVacios(existing, incoming);
   if(!existing.img && incoming.img) existing.img = incoming.img;
   return {merged:true, total: existing.q};
 }
@@ -1501,6 +1506,7 @@ function openRepuestoModal(idx){
     document.getElementById('rp-precio').value = (p.pu===null||p.pu===undefined)? '' : p.pu;
     document.getElementById('rp-min').value = (p.min===null||p.min===undefined)? '' : p.min;
     document.getElementById('rp-max').value = (p.max===null||p.max===undefined)? '' : p.max;
+    document.getElementById('rp-te').value = (p.te===null||p.te===undefined)? '' : p.te; // (v79)
     // (5 oct 2026) tempImgData guarda la referencia tal cual ("foto:<id>" o URL vieja);
     // la vista previa se pide aparte.
     tempImgNueva = false;
@@ -1513,7 +1519,7 @@ function openRepuestoModal(idx){
   } else {
     title.textContent = 'Nuevo repuesto';
     tempImgNueva = false;
-    ['rp-nombre','rp-tipo','rp-modelo','rp-descripcion','rp-uso','rp-qty','rp-cm','rp-precio','rp-min','rp-max'].forEach(id=>document.getElementById(id).value='');
+    ['rp-nombre','rp-tipo','rp-modelo','rp-descripcion','rp-uso','rp-qty','rp-cm','rp-precio','rp-min','rp-max','rp-te'].forEach(id=>document.getElementById(id).value='');
     hideImagePreview();
   }
   openModal('modalRepuesto');
@@ -1624,6 +1630,7 @@ async function saveRepuesto(){
   const precioRaw = document.getElementById('rp-precio').value.trim();
   const minRaw = document.getElementById('rp-min').value.trim();
   const maxRaw = document.getElementById('rp-max').value.trim();
+  const teRaw = document.getElementById('rp-te').value.trim(); // (v79) tiempo de entrega en días
   const obj = {
     r: nombre,
     t: document.getElementById('rp-tipo').value.trim(),
@@ -1635,6 +1642,7 @@ async function saveRepuesto(){
     pu: precioRaw==='' ? null : (parseFloat(precioRaw)||0),
     min: minRaw==='' ? null : (parseFloat(minRaw)||0),
     max: maxRaw==='' ? null : (parseFloat(maxRaw)||0),
+    te: (parseFloat(teRaw) > 0) ? Math.min(365, Math.max(1, Math.round(parseFloat(teRaw)))) : null, // vacío o 0 = no se sabe
     img: tempImgData || null,
   };
   const e = getCurrentEquipo();
@@ -1676,10 +1684,7 @@ async function saveRepuesto(){
           const prevQ = qNum(target.q), addQ = qNum(qFinal);
           if(prevQ!=null || addQ!=null) target.q = redondearQ((prevQ||0) + (addQ||0));
           ['t','m','d','u'].forEach(k=>{ if(!target[k] && obj[k]) target[k] = obj[k]; });
-          if((target.cm==null||target.cm==='') && obj.cm!=null) target.cm = obj.cm;
-          if((target.pu==null||target.pu==='') && obj.pu!=null) target.pu = obj.pu;
-          if((target.min==null||target.min==='') && obj.min!=null) target.min = obj.min;
-          if((target.max==null||target.max==='') && obj.max!=null) target.max = obj.max;
+          llenarVacios(target, obj);
           if(!target.img && obj.img) target.img = obj.img;
           lista.splice(i,1);
           // el stock del repuesto editado pasa al otro: queda como ajuste de ambos
@@ -2122,7 +2127,8 @@ function mmCalcular(movs, equipos, LT, C){
     const tot = sem1.reduce((a,b)=>a+b,0); if (!tot) return;
     const d = tot / MM_DIAS, mw = tot / sem;
     const sd = Math.sqrt(sem1.reduce((a,x)=>a+(x-mw)*(x-mw),0) / Math.max(1, sem-1));
-    const min = Math.ceil(d*LT + 1.65*sd*Math.sqrt(LT/7)), max = Math.max(min, Math.ceil(min + d*C));
+    const lt = Number(p.te) > 0 ? Math.min(365, Number(p.te)) : LT; // (v79) si el repuesto tiene su tiempo de entrega, se usa ese
+    const min = Math.ceil(d*lt + 1.65*sd*Math.sqrt(lt/7)), max = Math.max(min, Math.ceil(min + d*C));
     const minAct = p.min==null || p.min==='' ? null : Number(p.min), maxAct = p.max==null || p.max==='' ? null : Number(p.max);
     const estado = minAct == null || minAct < min ? 'corto' : minAct > 2*min && minAct - min >= 2 ? 'alto' : 'ok';
     filas.push({ equipoId:e.id, equipo:e.nombre, idx, repId:p.id||'', repuesto:p.r||'', modelo:p.m||'', stock:p.q, tot, mes:d*30, min, max, minAct, maxAct, estado });

@@ -157,6 +157,7 @@ const ROLES = [
   ['ALMACEN', 'Almacén'],
   ['OPERADOR', 'Operador (producción)'],
   ['RRHH', 'Recursos Humanos'],
+  ['LUBRICADOR', 'Lubricador'], // (v78) solo ve y usa la lubricación
 ];
 const rolTxt = r => (ROLES.find(x => x[0] === r) || [r, r || 'Sin rol'])[1];
 
@@ -164,7 +165,7 @@ const rolTxt = r => (ROLES.find(x => x[0] === r) || [r, r || 'Sin rol'])[1];
 // firebase-init.js) + las que solo aparecen en firestore.rules (pueden tener
 // datos viejos). No hay subcolecciones. fotos_repuestos va aparte (pesada).
 const COLECCIONES = ['usuarios', 'config', 'plantas', 'areas', 'lineas', 'equipos', 'equipos_publico', 'ots', 'checklists',
-  'movimientos', 'reubicaciones', 'solicitudes_repuestos', 'auditoria',
+  'movimientos', 'reubicaciones', 'solicitudes_repuestos', 'auditoria', 'lubricantes', 'lubricacion_mapas', 'contingencia',
   'herramientas', 'herramientas_asignadas', 'herramientas_arqueos', 'herramientas_movimientos',
   'incentivos_config', 'incentivos_semanas', 'costos_config', 'costos_repuestos',
   'repuestos', 'planes_preventivos', 'solicitudes_compra', 'proveedores',
