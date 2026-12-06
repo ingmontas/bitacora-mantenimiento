@@ -35,7 +35,13 @@
    comprimida, aparte para que la lista no descargue fotos que no muestra; sin Storage).
    Ven: mantenimiento y Lubricador. Editan: Encargado y Administrador.
    Nada se borra: un lubricante se desactiva y un punto se quita del mapa.
-   Etapa 2 (pendiente): ruta, tachar puntos, consumo y botón en el QR.
+   Etapa 2 (5 dic 2026, v80): pestaña Ruta. Cada punto puede llevar código,
+   parada, secuencia, tarea, criterio de aceptación y seguridad. La ruta recorre
+   las paradas en orden y muestra lo que toca hoy según la frecuencia de cada
+   punto. Cada punto hecho queda en /lubricacion_registros (quién, cuándo,
+   gramos). Un registro no se cambia ni se borra: si se marcó por error se
+   agrega un registro "anulado" con el motivo (trazabilidad, ISO 9001 7.5.3).
+   Una anomalía queda registrada y puede abrir el aviso de falla del equipo.
    ═════════════════════════════════════════════════════════════════ */
 #lu [hidden], .lu-form [hidden] { display: none !important; }
 body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
@@ -58,6 +64,26 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
 .lu-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .lu-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 13px; margin-bottom: 8px; }
 .lu-head b { font-size: 16px; }
+/* (v80) Ruta */
+.lu-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.lu-chips button { min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: 600 13px var(--font-sans); cursor: pointer; }
+.lu-chips button.on { background: var(--color-primary); color: var(--color-on-primary); border-color: var(--color-primary); }
+.lu-barra { height: 8px; border-radius: 4px; background: var(--color-border); overflow: hidden; margin: 4px 0 12px; }
+.lu-barra > div { height: 100%; background: var(--color-success, #15803D); }
+.lu-parada { font: 600 13px var(--font-sans); color: var(--color-muted); margin: 14px 0 4px; text-transform: none; }
+.lu-rp { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--color-border); }
+.lu-rp .chk { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--color-border); background: var(--color-surface); color: var(--color-text); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 18px; }
+.lu-rp.hecho .chk { background: var(--color-success, #15803D); border-color: var(--color-success, #15803D); color: #fff; }
+.lu-rp.hecho .tt { text-decoration: line-through; color: var(--color-muted); }
+.lu-rp .tt { font-weight: 600; font-size: 14.5px; }
+.lu-rp .dd { font-size: 12.5px; color: var(--color-muted); margin-top: 2px; line-height: 1.4; }
+.lu-rp .bb { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.lu-tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--color-border); white-space: nowrap; }
+.lu-tag.par { border-color: #C9810A; color: #8A5A00; }
+.lu-tag.mar { border-color: #15803D; color: #15803D; }
+.lu-tag.atr, .lu-tag.ano { border-color: #D21F26; color: #B91C1C; }
+.lu-rp .an { flex: none; min-height: 44px; padding: 0 10px; border-radius: var(--radius); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); cursor: pointer; font: 600 12.5px var(--font-sans); }
+.lu-form textarea.alto { min-height: 90px; }
 .lu-foto { position: relative; width: 100%; max-width: 760px; margin: 0 auto 10px; border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; background: var(--color-surface-2); }
 .lu-foto img { display: block; width: 100%; height: auto; }
 .lu-foto.vacia { height: 140px; display: flex; align-items: center; justify-content: center; color: var(--color-muted); font-size: 13.5px; text-align: center; padding: 0 16px; }
@@ -100,10 +126,17 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
   <div class="lu-top"><h1>Lubricación</h1>
     <button type="button" class="vt-btn lu-noprint" id="luPrint"><span data-icon="printer"></span>Imprimir</button></div>
   <div class="lu-tabs lu-noprint" id="luTabs">
+    <button type="button" data-t="ruta">Ruta</button>
     <button type="button" data-t="mapas">Mapas por máquina</button>
     <button type="button" data-t="lubs">Lubricantes</button>
     <button type="button" data-t="excel" id="luTabExcel" hidden>Cargar desde Excel</button>
   </div>
+
+  <section id="vRuta" hidden>
+    <div class="lu-tiles lu-noprint" id="luRutaRes"></div>
+    <div class="lu-chips lu-noprint" id="luRutaFil"></div>
+    <div class="lu-card" id="luRuta"></div>
+  </section>
 
   <section id="vMapas">
     <div class="lu-sel lu-noprint"><select id="luEquipo" aria-label="Equipo"></select></div>
@@ -120,7 +153,7 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
   </section>
 
   <section id="vExcel" hidden>
-    <div class="lu-card"><h2>Cargar puntos desde Excel<small>Columnas: Equipo, N°, Componente, Lubricante, Cantidad, Unidad, Frecuencia (días), Método, Condición, Nota.</small></h2>
+    <div class="lu-card"><h2>Cargar puntos desde Excel<small>Columnas: Equipo, N°, Componente, Lubricante, Cantidad, Unidad, Frecuencia (días), Método, Condición, Nota.</small><small>Para la ruta, además: Código, Parada, Nombre de parada, Secuencia, Tarea, Criterio de aceptación y Seguridad (opcionales).</small></h2>
       <div class="lu-acts"><button type="button" class="vt-btn" id="luPlantilla"><span data-icon="download"></span>Descargar plantilla</button>
         <button type="button" class="vt-btn pri" id="luElegir"><span data-icon="upload"></span>Elegir archivo</button>
         <input type="file" id="luArchivo" accept=".xlsx,.xls,.csv" hidden/></div>
@@ -157,6 +190,7 @@ const ESPESANTES = ['Litio', 'Complejo de litio', 'Calcio', 'Sodio', 'Aluminio',
 const MAX_PUNTOS = 80, MAX_FOTO = 200000; // firestore.rules: puntos.size() <= 80 y data.size() <= 210000
 
 let EQUIPOS = [], EQ = new Map(), MAPAS = new Map(), LUBS = new Map(), FOTOS = new Map(), SEL = '', VISTA = 'mapas', EDITA = false, IMPORT = null;
+let REGS = [], REGLEIDO = false, ESCUCHA = null, RUTA_FIL = 'hoy'; // (v80) registros de la ruta (últimos días) y filtro elegido
 let LEIDO = false; // false si falló la lectura inicial: no se deja editar (se sobrescribiría lo que hay en el servidor)
 
 function hoja(titulo, sub, cuerpo) {
@@ -212,6 +246,13 @@ function normPunto(r) {
   const p = { id: String(r.id || nuevoId()).slice(0, 20), n: Math.round(n), componente: String(r.componente || '').trim().slice(0, 120), lubricanteId: String(r.lubricanteId || '').slice(0, 40),
     cantidad: Math.max(0, Math.min(100000, cant)), unidad, frecDias: Math.round(frec), metodo, condicion, nota: String(r.nota || '').trim().slice(0, 200) };
   if (r.x != null && r.y != null && r.x !== '' && r.y !== '') { p.x = Math.min(1, Math.max(0, +r.x || 0)); p.y = Math.min(1, Math.max(0, +r.y || 0)); }
+  // (v80) datos de la ruta, todos opcionales: código, parada (1–99), nombre de la parada, secuencia (1–999), tarea, criterio y seguridad
+  const codigo = String(r.codigo || '').trim().toUpperCase().slice(0, 20), par = String(r.parada == null ? '' : r.parada).trim(), sec = String(r.sec == null ? '' : r.sec).trim();
+  if (codigo) { if (/^[A-Z0-9._-]+$/.test(codigo)) p.codigo = codigo; else err.push(tx('código inválido')); }
+  if (par) { const v = Math.round(+par); if (v >= 1 && v <= 99) p.parada = v; else err.push(tx('parada inválida')); }
+  if (sec) { const v = Math.round(+sec); if (v >= 1 && v <= 999) p.sec = v; else err.push(tx('secuencia inválida')); }
+  const tCorto = (k, max) => { const v = String(r[k] || '').trim().slice(0, max); if (v) p[k] = v; };
+  tCorto('paradaNombre', 60); tCorto('tarea', 200); tCorto('criterio', 200); tCorto('seguridad', 120);
   if (!(p.n >= 1 && p.n <= 999)) err.push(tx('N° inválido'));
   if (!p.componente) err.push(tx('falta componente'));
   if (!LUBS.has(p.lubricanteId)) err.push(tx('lubricante no encontrado'));
@@ -223,10 +264,10 @@ function normPunto(r) {
 }
 
 function pintar() {
-  $('vMapas').hidden = VISTA !== 'mapas'; $('vLubs').hidden = VISTA !== 'lubs'; $('vExcel').hidden = VISTA !== 'excel';
+  $('vRuta').hidden = VISTA !== 'ruta'; $('vMapas').hidden = VISTA !== 'mapas'; $('vLubs').hidden = VISTA !== 'lubs'; $('vExcel').hidden = VISTA !== 'excel';
   document.querySelectorAll('#luTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === VISTA));
   $('luPrint').hidden = VISTA === 'excel';
-  if (VISTA === 'mapas') pintarMapa(); else if (VISTA === 'lubs') pintarLubs(); else pintarImport();
+  if (VISTA === 'ruta') pintarRuta(); else if (VISTA === 'mapas') pintarMapa(); else if (VISTA === 'lubs') pintarLubs(); else pintarImport();
   if (window.VTIcons) VTIcons.hydrate($('lu'));
 }
 function pintarMapa() {
@@ -241,12 +282,14 @@ function pintarMapa() {
   $('luActs').innerHTML = !e || !EDITA ? '' : `<button type="button" class="vt-btn pri" id="luAddP">${ic('plus')}${esc(tx('Agregar punto'))}</button>
     <button type="button" class="vt-btn" id="luFoto">${ic('camera')}${esc(tx(m && m.fotoV ? 'Cambiar foto' : 'Subir foto de la máquina'))}</button>
     <button type="button" class="vt-btn" id="luDatos">${ic('pencil')}${esc(tx('Datos del mapa'))}</button>
+    ${pts.length ? `<button type="button" class="vt-btn" id="luParada">${ic('pin')}${esc(tx('Parada de la ruta'))}</button>` : ''}
     <input type="file" id="luFotoIn" accept="image/*" hidden/>`;
   if ($('luAddP')) {
     $('luAddP').onclick = () => abrirPunto(null);
     $('luFoto').onclick = () => $('luFotoIn').click();
     $('luFotoIn').onchange = ev => subirFoto(ev.target.files && ev.target.files[0]);
     $('luDatos').onclick = abrirDatos;
+    if ($('luParada')) $('luParada').onclick = abrirParadaMaquina;
   }
   if (!e) { $('luMapa').innerHTML = `<div class="vt-empty">${esc(tx('Elige una máquina arriba.'))}</div>`; pintarLista(conMapa); return; }
   const ubic = [typeof fbPlantaDeEquipo === 'function' ? fbPlantaDeEquipo(e) : e.planta, e.localidad].filter(Boolean).join(' · ');
@@ -255,8 +298,8 @@ function pintarMapa() {
     : m && m.fotoV && !(FOTOS.has(SEL) && FOTOS.get(SEL).v === m.fotoV) ? `<div class="lu-foto vacia">${esc(tx('Cargando la foto…'))}</div>` : `<div class="lu-foto vacia">${esc(tx(EDITA ? 'Sin foto. Toca "Subir foto de la máquina" y luego ubica cada punto sobre ella.' : 'Esta máquina todavía no tiene foto.'))}</div>`;
   const tabla = !pts.length ? `<div class="vt-empty">${esc(tx(EDITA ? 'Esta máquina no tiene puntos. Toca "Agregar punto" o cárgalos desde Excel.' : 'Esta máquina todavía no tiene puntos de lubricación.'))}</div>`
     : `<div class="lu-scroll"><table class="lu-tabla"><thead><tr><th class="n">N°</th><th>${esc(tx('Componente'))}</th><th>${esc(tx('Lubricante'))}</th><th class="n">${esc(tx('Cantidad'))}</th><th>${esc(tx('Frecuencia'))}</th><th>${esc(tx('Método'))}</th><th>${esc(tx('Condición'))}</th><th class="n">${esc(tx('Símbolo'))}</th></tr></thead><tbody>` +
-      pts.map(p => { const l = lubDe(p.lubricanteId); const gp = gramosPunto(p); return `<tr data-p="${esc(p.id)}"><td class="n"><b>${esc(p.n)}</b></td><td>${esc(p.componente)}${p.nota ? `<br><small style="color:var(--color-muted)">${esc(p.nota)}</small>` : ''}</td><td>${esc(lubCorto(l))}</td><td class="n">${esc(cantTxt(p))}${gp && p.unidad === 'copazos' ? `<br><small style="color:var(--color-muted)">${num(gp, 1)} g</small>` : ''}</td><td>${esc(frecTxt(p.frecDias))}</td><td>${esc(tx(p.metodo))}</td><td>${esc(tx(CONDICION[p.condicion] || ''))}</td><td class="n"><span class="lu-sym" style="background:${esc((l || {}).color || '#888')}"></span></td></tr>`; }).join('') + '</tbody></table></div>';
-  $('luMapa').innerHTML = `<div class="lu-head"><div><b>${esc(tx('Mapa de lubricación'))} · ${esc(e.nombre)}</b><div style="color:var(--color-muted)">${esc(ubic)}</div></div>
+      pts.map(p => { const l = lubDe(p.lubricanteId); const gp = gramosPunto(p); return `<tr data-p="${esc(p.id)}"><td class="n"><b>${esc(p.n)}</b>${p.codigo ? `<br><small style="color:var(--color-muted)">${esc(p.codigo)}</small>` : ''}</td><td>${esc(p.componente)}${p.tarea ? `<br><small>${esc(p.tarea)}</small>` : ''}${p.nota ? `<br><small style="color:var(--color-muted)">${esc(p.nota)}</small>` : ''}</td><td>${esc(lubCorto(l))}</td><td class="n">${esc(cantTxt(p))}${gp && p.unidad === 'copazos' ? `<br><small style="color:var(--color-muted)">${num(gp, 1)} g</small>` : ''}</td><td>${esc(frecTxt(p.frecDias))}</td><td>${esc(tx(p.metodo))}</td><td>${esc(tx(CONDICION[p.condicion] || ''))}</td><td class="n"><span class="lu-sym" style="background:${esc((l || {}).color || '#888')}"></span></td></tr>`; }).join('') + '</tbody></table></div>';
+  $('luMapa').innerHTML = `<div class="lu-head"><div><b>${esc(tx('Mapa de lubricación'))} · ${esc(e.nombre)}</b><div style="color:var(--color-muted)">${esc(ubic)}</div>${pts.length ? `<div style="color:var(--color-muted)">${esc(paradaTxt(pts))}</div>` : ''}</div>
     <div style="text-align:right;color:var(--color-muted)">${esc(tx('Rev.'))} ${esc(m && m.rev || 1)} · ${esc(fmtF(m && m.fecha) || fmtF(hoyF()))}</div></div>${foto}${tabla}
     <div class="lu-pie"><span>${esc(tx('Elaboró'))}: ${esc(m && m.elaboro || '—')}</span><span>${esc(tx('Revisó'))}: ${esc(m && m.reviso || '—')}</span><span>${esc(tx('Aprobó'))}: ${esc(m && m.aprobo || '—')}</span><span>${esc(tx('Grasa por ronda'))}: <b>${num(g, 1)} g</b></span></div>`;
   $('luMapa').querySelectorAll('tr[data-p]').forEach(tr => tr.onclick = () => { if (EDITA) abrirPunto(tr.dataset.p); });
@@ -294,6 +337,15 @@ function abrirPunto(pid) {
     <div class="g2"><div><label for="pFrec">${esc(tx('Frecuencia (días)'))}</label><input id="pFrec" type="number" min="1" max="3650" inputmode="numeric" value="${esc(p.frecDias)}"/></div>
       <div><label for="pMet">${esc(tx('Método'))}</label><select id="pMet">${opts(METODOS, p.metodo, true)}</select></div></div>
     <label for="pNota">${esc(tx('Nota'))}</label><input id="pNota" maxlength="200" value="${esc(p.nota || '')}" placeholder="${esc(tx('Ej: limpiar la grasera antes de inyectar'))}"/>
+    <details${p.parada || p.codigo || p.sec ? ' open' : ''}><summary style="cursor:pointer;font-weight:600;margin-top:12px">${esc(tx('Datos de la ruta'))}</summary>
+      <div class="g2"><div><label for="pCod">${esc(tx('Código'))}</label><input id="pCod" maxlength="20" value="${esc(p.codigo || '')}" placeholder="L-P1-01"/></div>
+        <div><label for="pSec">${esc(tx('Secuencia'))}</label><input id="pSec" type="number" min="1" max="999" inputmode="numeric" value="${esc(p.sec || '')}"/></div></div>
+      <div class="g2"><div><label for="pPar">${esc(tx('Parada'))}</label><input id="pPar" type="number" min="1" max="99" inputmode="numeric" value="${esc(p.parada || '')}"/></div>
+        <div><label for="pParN">${esc(tx('Nombre de la parada'))}</label><input id="pParN" maxlength="60" value="${esc(p.paradaNombre || '')}" placeholder="Coating"/></div></div>
+      <label for="pTar">${esc(tx('Tarea'))}</label><input id="pTar" maxlength="200" value="${esc(p.tarea || '')}"/>
+      <label for="pCri">${esc(tx('Criterio de aceptación'))}</label><input id="pCri" maxlength="200" value="${esc(p.criterio || '')}"/>
+      <label for="pSeg">${esc(tx('Seguridad'))}</label><input id="pSeg" maxlength="120" value="${esc(p.seguridad || '')}"/>
+    </details>
     ${fotoDe(SEL) ? `<label>${esc(tx('Ubicación en la foto (toca donde va el punto)'))}</label><div class="lu-ubicar" id="pFoto"><img src="${esc(fotoDe(SEL))}" alt=""/><span class="lu-pin" id="pPin" style="display:none;background:#D21F26"></span></div>` : `<p class="lu-note">${esc(tx('Cuando la máquina tenga foto, aquí podrás ubicar el punto sobre ella.'))}</p>`}
     <div class="lu-acts">${pid ? `<button type="button" class="vt-btn" id="pDel">${ic('trash')}${esc(tx('Quitar del mapa'))}</button>` : ''}<button type="button" class="vt-btn" data-x>${esc(tx('Cancelar'))}</button><button type="button" class="vt-btn pri" id="pOk">${ic('check')}${esc(tx('Guardar'))}</button></div>`);
   const pin = H.q('#pPin');
@@ -305,6 +357,7 @@ function abrirPunto(pid) {
   H.q('#pOk').onclick = async () => {
     const { p: n, err } = normPunto({ id: p.id, n: H.q('#pN').value, componente: H.q('#pComp').value, lubricanteId: H.q('#pLub').value, cantidad: H.q('#pCant').value, unidad: H.q('#pUni').value,
       frecDias: H.q('#pFrec').value, metodo: H.q('#pMet').value, condicion: H.q('#pCond').value, nota: H.q('#pNota').value,
+      codigo: H.q('#pCod').value, sec: H.q('#pSec').value, parada: H.q('#pPar').value, paradaNombre: H.q('#pParN').value, tarea: H.q('#pTar').value, criterio: H.q('#pCri').value, seguridad: H.q('#pSeg').value,
       x: pos ? Math.round(pos.x * 10000) / 10000 : null, y: pos ? Math.round(pos.y * 10000) / 10000 : null });
     if (err.length) { toast(tx('Revisa: {e}').replace('{e}', err.join(', ')), 'warn'); return; }
     if (pts.some(x => x.id !== n.id && +x.n === n.n)) { toast(tx('Ya hay un punto N° {n} en esta máquina.').replace('{n}', n.n), 'warn'); return; }
@@ -332,6 +385,62 @@ function abrirDatos() {
     const c = { rev: Math.max(1, Math.min(999, +H.q('#dRev').value | 0)), fecha: H.q('#dFec').value, elaboro: H.q('#dEla').value.trim(), reviso: H.q('#dRevi').value.trim(), aprobo: H.q('#dApr').value.trim() };
     const sinFoto = H.q('#dSinFoto') && H.q('#dSinFoto').checked;
     try { if (sinFoto) { await guardarFoto(SEL, ''); c.fotoV = 0; } await guardarMapa(SEL, c); H.cerrar(); toast(tx('Guardado'), 'ok'); } catch (e) { if (e.conflicto) H.cerrar(); }
+  };
+}
+// (v80) Paradas de la ruta: número → nombre, en orden. El nombre es el primero no vacío en el
+// orden de la ruta; así el selector, la cabecera del mapa y la ruta muestran el mismo.
+function paradasRuta(l) {
+  const m = new Map();
+  (l || puntosRuta()).forEach(({ p }) => { if (!m.get(+p.parada)) m.set(+p.parada, p.paradaNombre || ''); });
+  return m;
+}
+const etiquetaParada = (n, nom) => tx('Parada') + ' ' + n + (nom ? ' · ' + nom : '');
+// Cabecera del mapa: en qué parada está la máquina, o si está fuera de la ruta.
+function paradaTxt(pts) {
+  const ps = [...new Set(pts.filter(p => +p.parada >= 1).map(p => +p.parada))];
+  if (!ps.length) return tx('Fuera de la ruta');
+  const nombres = paradasRuta();
+  const fuera = pts.some(p => !(+p.parada >= 1)) ? ' (' + tx('algunos puntos fuera') + ')' : '';
+  return tx('Ruta') + ': ' + ps.map(n => etiquetaParada(n, nombres.get(n))).join(', ') + fuera;
+}
+// (v80) Mete o saca de la ruta la máquina completa. Se guardan todos sus puntos en un solo
+// guardado del mapa. Al sacarla se borran parada, nombre de parada y secuencia; el código, la
+// tarea y la ubicación en la foto se conservan para volver a meterla. Para un solo punto se usa
+// "Datos de la ruta" dentro del punto.
+function abrirParadaMaquina() {
+  const pts = puntosDe(SEL), nombres = paradasRuta(), lista = [...nombres.entries()];
+  const actual = (pts.find(p => +p.parada >= 1) || {}).parada || '';
+  const H = hoja(tx('Parada de la ruta'), (EQ.get(SEL) || {}).nombre || '', `
+    <label for="rPar">${esc(tx('Esta máquina va en'))}</label>
+    <select id="rPar"><option value="">${esc(tx('Fuera de la ruta'))}</option>${lista.map(([n, nom]) => `<option value="${n}"${+actual === n ? ' selected' : ''}>${esc(etiquetaParada(n, nom))}</option>`).join('')}<option value="nueva">${esc(tx('Nueva parada…'))}</option></select>
+    <div id="rNueva" hidden><div class="g2"><div><label for="rNum">${esc(tx('Número de parada'))}</label><input id="rNum" type="number" min="1" max="99" inputmode="numeric" value="${(lista.length ? lista[lista.length - 1][0] : 0) + 1}"/></div>
+      <div><label for="rNom">${esc(tx('Nombre de la parada'))}</label><input id="rNom" maxlength="60" placeholder="Coating"/></div></div></div>
+    <p style="color:var(--color-muted);margin:8px 0 0">${esc(tx('Se aplica a los {n} puntos de la máquina. Para sacar un solo punto, ábrelo y borra su parada en "Datos de la ruta".').replace('{n}', pts.length))}</p>
+    <div class="lu-acts"><button type="button" class="vt-btn" data-x>${esc(tx('Cancelar'))}</button><button type="button" class="vt-btn pri" id="rOk">${ic('check')}${esc(tx('Guardar'))}</button></div>`);
+  const sel = H.q('#rPar');
+  sel.onchange = () => { H.q('#rNueva').hidden = sel.value !== 'nueva'; };
+  H.q('#rOk').onclick = async ev => {
+    let par = null, nom = '';
+    if (sel.value === 'nueva') {
+      par = Math.round(+H.q('#rNum').value); nom = H.q('#rNom').value.trim().slice(0, 60);
+      if (!(par >= 1 && par <= 99)) return toast(tx('parada inválida'), 'warn');
+      if (!nom) return toast(tx('Escribe el nombre de la parada.'), 'warn');
+      if (nombres.has(par)) return toast(tx('La parada {n} ya existe: elígela en la lista.').replace('{n}', par), 'warn');
+    } else if (sel.value) { par = +sel.value; nom = nombres.get(par) || ''; }
+    // Secuencia: los puntos que no la tienen van después del último de esa parada, en el orden N°.
+    // Se cuentan también los puntos de esta máquina que ya estaban en esa parada.
+    let sec = 0;
+    if (par) puntosRuta().forEach(({ p }) => { if (+p.parada === par) sec = Math.max(sec, +p.sec || 0); });
+    const nuevos = pts.map(p => {
+      const q = Object.assign({}, p);
+      if (!par) { delete q.parada; delete q.paradaNombre; delete q.sec; return q; }
+      q.parada = par; q.paradaNombre = nom;
+      if (!(+p.parada === par && +p.sec >= 1)) q.sec = Math.min(999, ++sec);
+      return q;
+    });
+    const b = ev.currentTarget; b.disabled = true;
+    try { await guardarMapa(SEL, { puntos: nuevos }); H.cerrar(); toast(tx(par ? 'La máquina entró en la ruta' : 'La máquina salió de la ruta'), 'ok'); }
+    catch (e) { if (e.conflicto) H.cerrar(); else b.disabled = false; }
   };
 }
 // Foto comprimida a JPEG (máx. 1200 px de ancho y ~200 KB) para guardarla sin Storage.
@@ -459,7 +568,7 @@ function abrirLub(lid) {
 }
 
 // ── Carga desde Excel ──
-const COLS = ['Equipo', 'N°', 'Componente', 'Lubricante', 'Cantidad', 'Unidad', 'Frecuencia (días)', 'Método', 'Condición', 'Nota'];
+const COLS = ['Equipo', 'N°', 'Componente', 'Lubricante', 'Cantidad', 'Unidad', 'Frecuencia (días)', 'Método', 'Condición', 'Nota', 'Código', 'Parada', 'Nombre de parada', 'Secuencia', 'Tarea', 'Criterio de aceptación', 'Seguridad'];
 async function cargarXlsx() {
   if (window.XLSX) return;
   await new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => mal(new Error(tx('No se pudo cargar el lector de Excel. Revisa la conexión.'))); document.head.appendChild(s); });
@@ -467,8 +576,8 @@ async function cargarXlsx() {
 async function plantilla() {
   try { await cargarXlsx(); } catch (e) { toast(e.message, 'error'); return; }
   const lub = [...LUBS.values()].find(x => x.activo !== false && x.tipo === 'grasa');
-  const filas = [COLS, [EQUIPOS[0] ? EQUIPOS[0].nombre : tx('Nombre exacto del equipo'), 1, tx('Ej: Rodamiento motor lado libre').replace(/^[^:]*:\s*/, ''), lub ? lub.nombre : tx('Nombre exacto del lubricante'), 8, 'copazos', 15, 'Pistola grasera', 'marcha', tx('Ejemplo: borre esta fila')]];
-  const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet(filas); ws['!cols'] = [28, 6, 34, 30, 10, 10, 16, 18, 12, 30].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, 'Puntos');
+  const filas = [COLS, [EQUIPOS[0] ? EQUIPOS[0].nombre : tx('Nombre exacto del equipo'), 1, tx('Ej: Rodamiento motor lado libre').replace(/^[^:]*:\s*/, ''), lub ? lub.nombre : tx('Nombre exacto del lubricante'), 8, 'copazos', 15, 'Pistola grasera', 'marcha', tx('Ejemplo: borre esta fila'), 'L-P1-01', 1, 'Coating', 1, '', '', '']];
+  const wb = XLSX.utils.book_new(); const ws = XLSX.utils.aoa_to_sheet(filas); ws['!cols'] = [28, 6, 34, 30, 10, 10, 16, 18, 12, 30, 10, 8, 18, 10, 34, 34, 30].map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, 'Puntos');
   const ayuda = [[tx('Columna'), tx('Valores')], ['Unidad', UNIDADES.join(', ')], ['Método', METODOS.join(', ')], ['Condición', 'marcha, parada'], ['Lubricante', [...LUBS.values()].filter(x => x.activo !== false).map(x => x.nombre).join(', ') || tx('(agréguelos primero en la app)')]];
   const ws2 = XLSX.utils.aoa_to_sheet(ayuda); ws2['!cols'] = [{ wch: 14 }, { wch: 110 }]; XLSX.utils.book_append_sheet(wb, ws2, 'Ayuda');
   XLSX.writeFile(wb, 'Plantilla_Puntos_Lubricacion.xlsx');
@@ -487,14 +596,16 @@ async function leerArchivo(file) {
     const filas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, blankrows: false, defval: '' });
     if (!filas.length) throw new Error(tx('El archivo está vacío.'));
     const cab = filas[0].map(norm); const col = c => cab.indexOf(norm(c));
-    const idx = { eq: col('Equipo'), n: Math.max(col('N°'), col('No'), col('N')), comp: col('Componente'), lub: col('Lubricante'), cant: col('Cantidad'), uni: col('Unidad'), frec: Math.max(col('Frecuencia (días)'), col('Frecuencia (dias)'), col('Frecuencia')), met: Math.max(col('Método'), col('Metodo')), cond: Math.max(col('Condición'), col('Condicion')), nota: col('Nota') };
+    const idx = { eq: col('Equipo'), n: Math.max(col('N°'), col('No'), col('N')), comp: col('Componente'), lub: col('Lubricante'), cant: col('Cantidad'), uni: col('Unidad'), frec: Math.max(col('Frecuencia (días)'), col('Frecuencia (dias)'), col('Frecuencia')), met: Math.max(col('Método'), col('Metodo')), cond: Math.max(col('Condición'), col('Condicion')), nota: col('Nota'),
+      cod: Math.max(col('Código'), col('Codigo')), par: col('Parada'), parN: col('Nombre de parada'), sec: col('Secuencia'), tar: col('Tarea'), cri: Math.max(col('Criterio de aceptación'), col('Criterio de aceptacion'), col('Criterio')), seg: col('Seguridad') };
     if (idx.eq < 0 || idx.comp < 0 || idx.lub < 0) throw new Error(tx('Faltan columnas: Equipo, Componente y Lubricante son obligatorias. Use la plantilla.'));
     const v = (f, i) => i < 0 ? '' : String(f[i] == null ? '' : f[i]).trim();
     const vistos = new Set(), cuenta = new Map();
     IMPORT = filas.slice(1).filter(f => f.some(c => String(c).trim())).map((f, i) => {
       const equipo = v(f, idx.eq), lub = v(f, idx.lub), equipoId = buscarEquipo(equipo);
       const { p, err } = normPunto({ n: v(f, idx.n), componente: v(f, idx.comp), lubricanteId: buscarLub(lub), cantidad: v(f, idx.cant), unidad: v(f, idx.uni) || 'copazos',
-        frecDias: v(f, idx.frec), metodo: v(f, idx.met) || 'Pistola grasera', condicion: v(f, idx.cond), nota: v(f, idx.nota) });
+        frecDias: v(f, idx.frec), metodo: v(f, idx.met) || 'Pistola grasera', condicion: v(f, idx.cond), nota: v(f, idx.nota),
+        codigo: v(f, idx.cod), parada: v(f, idx.par), paradaNombre: v(f, idx.parN), sec: v(f, idx.sec), tarea: v(f, idx.tar), criterio: v(f, idx.cri), seguridad: v(f, idx.seg) });
       if (!equipoId) err.unshift(tx('equipo no encontrado'));
       else if (p.n >= 1) {
         const k = equipoId + '|' + p.n;
@@ -530,8 +641,9 @@ async function confirmarImport() {
   let hechos = 0, fallos = 0; const pendientes = [];
   for (const [id, filas] of porEq) {
     const pts = puntosDe(id);
-    filas.forEach(r => { const ya = pts.find(p => +p.n === r.n); const n = { id: ya ? ya.id : nuevoId(), n: r.n, componente: r.componente, lubricanteId: r.lubricanteId, cantidad: r.cantidad, unidad: r.unidad, frecDias: r.frecDias, metodo: r.metodo, condicion: r.condicion, nota: r.nota };
-      if (ya && ya.x != null) { n.x = ya.x; n.y = ya.y; }
+    // (v80) se parte del punto que ya existe: una hoja sin columnas de ruta no borra la parada, el código ni la ubicación en la foto
+    filas.forEach(r => { const ya = pts.find(p => +p.n === r.n); const n = Object.assign({}, ya || {}, { id: ya ? ya.id : nuevoId(), n: r.n, componente: r.componente, lubricanteId: r.lubricanteId, cantidad: r.cantidad, unidad: r.unidad, frecDias: r.frecDias, metodo: r.metodo, condicion: r.condicion, nota: r.nota });
+      ['codigo', 'parada', 'paradaNombre', 'sec', 'tarea', 'criterio', 'seguridad'].forEach(k => { if (r[k] != null && r[k] !== '') n[k] = r[k]; });
       const i = pts.indexOf(ya); if (i >= 0) pts[i] = n; else pts.push(n); });
     try { await guardarMapa(id, { puntos: pts }, { sinPintar: true }); hechos += filas.length; }
     catch (e) { fallos += filas.length; filas.forEach(r => pendientes.push(Object.assign(r, { errores: [e.message] }))); console.warn('lubricación', id, e.message); }
@@ -541,9 +653,146 @@ async function confirmarImport() {
   VISTA = pendientes.length ? 'excel' : 'mapas'; pintar();
 }
 
-async function elegir(id) {
+// ── (v80) Ruta de lubricación ──
+// Grupos por frecuencia: un punto entra en la ruta según sus días (1 diaria, ≤7 semanal, ≤15 quincenal, ≤31 mensual, más: trimestral o más).
+const GRUPOS = [{ k: 'd1', max: 1, t: 'Diaria' }, { k: 'd7', max: 7, t: 'Semanal' }, { k: 'd15', max: 15, t: 'Quincenal' }, { k: 'd31', max: 31, t: 'Mensual' }, { k: 'dmas', max: Infinity, t: 'Trimestral o más' }];
+const FILTROS = [{ k: 'hoy', t: 'Lo que toca hoy' }].concat(GRUPOS);
+const grupoDe = d => GRUPOS.find(g => (+d || 1) <= g.max).k;
+const diasEntre = (a, b) => Math.round((Date.parse(b + 'T12:00:00') - Date.parse(a + 'T12:00:00')) / 864e5);
+const fechaMenos = n => { const d = new Date(); d.setDate(d.getDate() - n); return typeof fbFechaLocal === 'function' ? fbFechaLocal(d) : d.toISOString().slice(0, 10); };
+const puedeMarcar = () => typeof userHasRole === 'function' && userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO', 'SUPERVISOR', 'TECNICO', 'LUBRICADOR');
+// Puntos con parada, en el orden de la ruta: parada, secuencia, máquina, N°.
+function puntosRuta() {
+  const l = [];
+  MAPAS.forEach((m, id) => { if (!EQ.has(id)) return; (m.puntos || []).forEach(p => { if (+p.parada >= 1) l.push({ eq: id, p }); }); });
+  return l.sort((a, b) => (+a.p.parada - +b.p.parada) || ((+a.p.sec || 999) - (+b.p.sec || 999)) || String(EQ.get(a.eq).nombre).localeCompare(String(EQ.get(b.eq).nombre), 'es', { numeric: true }) || (+a.p.n - +b.p.n));
+}
+// Último registro válido de cada punto (los anulados no cuentan). Clave: equipo|punto.
+// Un registro con fecha futura (reloj del celular adelantado) no cuenta.
+function registrosValidos() {
+  const hoy = hoyF(), anulados = new Set(REGS.filter(r => r.estado === 'anulado').map(r => r.refId));
+  return REGS.filter(r => r.estado !== 'anulado' && !anulados.has(r.id) && r.dia <= hoy);
+}
+function ultimos(validos) {
+  const u = new Map();
+  validos.forEach(r => { const k = r.equipoId + '|' + r.puntoId, o = u.get(k);
+    if (!o || r.dia > o.dia || (r.dia === o.dia && (r.ms || 0) > (o.ms || 0))) u.set(k, r); });
+  return u;
+}
+// Un punto está hecho si tiene un registro válido dentro de su frecuencia (hecho hoy cuenta para la diaria).
+function estadoDe(x, u) {
+  const hoy = hoyF(), r = u.get(x.eq + '|' + x.p.id), f = Math.max(1, +x.p.frecDias || 1);
+  if (r && diasEntre(r.dia, hoy) < f) return { hecho: true, r };
+  return { hecho: false, r, atraso: r ? diasEntre(r.dia, hoy) - f : null };
+}
+function pintarRuta() {
+  escucharRegistros();
+  const validos = registrosValidos(), u = ultimos(validos), hoy = hoyF(), todos = puntosRuta(), nombresPar = paradasRuta(todos);
+  const conEst = todos.map(x => ({ eq: x.eq, p: x.p, e: estadoDe(x, u) }));
+  // "hoy": lo pendiente más lo que se hizo hoy (tachado); el chip cuenta lo mismo que muestra la lista
+  const enFiltro = (x, k) => k === 'hoy' ? !x.e.hecho || (x.e.r && x.e.r.dia === hoy) : grupoDe(x.p.frecDias) === k;
+  const lista = conEst.filter(x => enFiltro(x, RUTA_FIL));
+  const hechos = lista.filter(x => x.e.hecho).length, pend = lista.length - hechos;
+  const anom7 = validos.filter(r => r.estado === 'anomalia' && diasEntre(r.dia, hoy) <= 7).length;
+  $('luRutaRes').innerHTML = `<div class="lu-tile"><div class="l">${esc(tx('Puntos en la ruta'))}</div><div class="v">${todos.length}</div></div>
+    <div class="lu-tile"><div class="l">${esc(tx('Pendientes'))}</div><div class="v">${pend}</div></div>
+    <div class="lu-tile"><div class="l">${esc(tx('Hechos'))}</div><div class="v">${hechos}</div></div>
+    <div class="lu-tile"><div class="l">${esc(tx('Anomalías (7 días)'))}</div><div class="v">${anom7}</div></div>`;
+  $('luRutaFil').innerHTML = FILTROS.map(f => `<button type="button" data-g="${esc(f.k)}" class="${f.k === RUTA_FIL ? 'on' : ''}">${esc(tx(f.t))} · ${conEst.filter(x => enFiltro(x, f.k)).length}</button>`).join('');
+  $('luRutaFil').querySelectorAll('button').forEach(b => b.onclick = () => { RUTA_FIL = b.dataset.g; lsSet('luRutaFil', RUTA_FIL); pintarRuta(); });
+  if (!todos.length) { $('luRuta').innerHTML = `<div class="vt-empty">${esc(tx(EDITA ? 'La ruta está vacía. Ponle parada y secuencia a los puntos (en cada mapa o desde Excel) para que entren en la ruta.' : 'Todavía no hay puntos en la ruta.'))}</div>`; return; }
+  const pct = lista.length ? Math.round(hechos / lista.length * 100) : 100;
+  let html = `<div class="lu-head"><div><b>${esc(tx('Ruta de lubricación'))}</b><div style="color:var(--color-muted)">${esc(fmtF(hoy))}${REGLEIDO ? '' : ' · ' + esc(tx('sin conexión: se muestran los registros guardados en este equipo'))}</div></div><div style="text-align:right"><b>${hechos} / ${lista.length}</b> · ${pct} %</div></div>
+    <div class="lu-barra" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div style="width:${pct}%"></div></div>`;
+  if (!lista.length) html += `<div class="vt-empty">${esc(tx('Nada pendiente en esta ruta. Buen trabajo.'))}</div>`;
+  let par = null; const marca = puedeMarcar();
+  lista.forEach(x => {
+    const p = x.p, eq = EQ.get(x.eq), l = lubDe(p.lubricanteId);
+    if (p.parada !== par) { par = p.parada; html += `<div class="lu-parada">${esc(etiquetaParada(p.parada, nombresPar.get(+p.parada)))}</div>`; }
+    const tags = [`<span class="lu-tag ${p.condicion === 'parada' ? 'par' : 'mar'}">${esc(tx(p.condicion === 'parada' ? 'Parado · LOTO' : 'En marcha'))}</span>`, `<span class="lu-tag">${esc(frecTxt(p.frecDias))}</span>`];
+    if (x.e.hecho && x.e.r) tags.push(`<span class="lu-tag${x.e.r.estado === 'anomalia' ? ' ano' : ''}">${esc(tx(x.e.r.estado === 'anomalia' ? 'Con anomalía' : 'Hecho'))} ${esc(fmtF(x.e.r.dia))}${x.e.r.por ? ' · ' + esc(x.e.r.por) : ''}</span>`);
+    else if (x.e.atraso > 0) tags.push(`<span class="lu-tag atr">${esc(tx('Atrasado {n} días').replace('{n}', x.e.atraso))}</span>`);
+    else if (!x.e.r && REGLEIDO) tags.push(`<span class="lu-tag">${esc(tx('Sin registro reciente'))}</span>`);
+    const det = [p.codigo, eq.nombre, p.componente].filter(Boolean).join(' · ');
+    const lub = l ? `<span class="lu-sym" style="background:${esc(l.color || '#888')};margin-right:4px"></span>${esc(lubCorto(l))} · ${esc(p.unidad !== 'nivel' && !(+p.cantidad > 0) ? tx('cantidad por definir') : cantTxt(p))}` : esc(tx('(sin lubricante)'));
+    html += `<div class="lu-rp${x.e.hecho ? ' hecho' : ''}" data-eq="${esc(x.eq)}" data-p="${esc(p.id)}">
+      ${marca ? `<button type="button" class="chk" data-a="ok" aria-label="${esc(tx(x.e.hecho ? 'Anular el registro' : 'Marcar como hecho'))}">${x.e.hecho ? '✓' : ''}</button>` : `<span class="chk" aria-hidden="true">${x.e.hecho ? '✓' : ''}</span>`}
+      <div style="flex:1;min-width:0"><div class="tt">${esc(p.tarea || p.componente)}</div><div class="dd">${esc(det)}</div><div class="dd">${lub}</div>
+        ${p.criterio ? `<div class="dd">${esc(tx('Criterio'))}: ${esc(p.criterio)}</div>` : ''}${p.seguridad ? `<div class="dd">${esc(tx('Seguridad'))}: ${esc(p.seguridad)}</div>` : ''}${p.nota ? `<div class="dd">${esc(p.nota)}</div>` : ''}
+        <div class="bb">${tags.join('')}</div></div>
+      ${marca && !x.e.hecho ? `<button type="button" class="an lu-noprint" data-a="an">${esc(tx('Anomalía'))}</button>` : ''}</div>`;
+  });
+  $('luRuta').innerHTML = html;
+  $('luRuta').querySelectorAll('.lu-rp button').forEach(b => b.onclick = () => {
+    const row = b.closest('.lu-rp'), x = lista.find(y => y.eq === row.dataset.eq && y.p.id === row.dataset.p); if (!x) return;
+    if (b.dataset.a === 'an') abrirAnomalia(x);
+    else if (x.e.hecho) abrirAnular(x);
+    else { b.disabled = true; registrar(x, 'hecho', '').catch(() => { b.disabled = false; }); } // un toque = un registro
+  });
+}
+// Guarda un registro. No espera al servidor: sin señal queda en el celular y sube después.
+function registrar(x, estado, nota, refId) {
+  const eq = EQ.get(x.eq), p = x.p, ref = db.collection('lubricacion_registros').doc();
+  const d = { equipoId: x.eq, puntoId: String(p.id).slice(0, 20), codigo: String(p.codigo || '').slice(0, 20), equipo: String(eq.nombre || '').slice(0, 100), componente: String(p.componente || '').slice(0, 120),
+    estado, refId: String(refId || '').slice(0, 40), nota: String(nota || '').trim().slice(0, 300), gramos: estado === 'anulado' ? 0 : Math.round(gramosPunto(p) * 10) / 10, dia: hoyF(),
+    fecha: firebase.firestore.FieldValue.serverTimestamp(), por: String(yo()).slice(0, 100), porUid: window.currentUser.uid };
+  // la escucha de registros pinta el cambio al instante, también sin señal; si la escucha falló, se agrega aquí
+  ESCUCHA.then(ok => { if (!ok) { REGS_RECIENTES.push(Object.assign({ id: ref.id, ms: Date.now() }, d)); unirRegs(); pintarRuta(); } });
+  return ref.set(d).catch(err => {
+    toast(tx('No se pudo guardar: {e}').replace('{e}', err.code === 'permission-denied' ? tx('sin permiso.') : err.message), 'error');
+    throw err;
+  });
+}
+function abrirAnomalia(x) {
+  const H = hoja(tx('Anomalía en el punto'), [x.p.codigo, EQ.get(x.eq).nombre, x.p.componente].filter(Boolean).join(' · '), `
+    <p class="lu-note">${esc(tx('El punto queda registrado como hecho con anomalía. Describe lo que encontraste.'))}</p>
+    <label for="aNota">${esc(tx('Qué encontraste'))} *</label><textarea id="aNota" class="alto" maxlength="300" placeholder="${esc(tx('Ej: fuga por el retén del reductor, nivel bajo'))}"></textarea>
+    <label><input type="checkbox" id="aAviso" checked style="width:auto;min-height:0;margin-right:8px"/>${esc(tx('Abrir el aviso de falla de este equipo al guardar'))}</label>
+    <div class="lu-acts"><button type="button" class="vt-btn" data-x>${esc(tx('Cancelar'))}</button><button type="button" class="vt-btn pri" id="aOk">${ic('check')}${esc(tx('Guardar'))}</button></div>`);
+  H.q('#aOk').onclick = () => {
+    const nota = H.q('#aNota').value.trim(); if (!nota) { toast(tx('Describe lo que encontraste.'), 'warn'); return; }
+    const aviso = H.q('#aAviso').checked; H.cerrar();
+    // sin señal la escritura queda guardada en el celular (persistencia de Firestore), así que se puede ir al aviso sin esperar al servidor
+    registrar(x, 'anomalia', nota).catch(() => {});
+    if (aviso) setTimeout(() => { location.href = 'reportar.html?equipo=' + encodeURIComponent(x.eq); }, 400); else toast(tx('Anomalía registrada.'), 'ok');
+  };
+}
+function abrirAnular(x) {
+  const r = x.e.r; if (!r) return;
+  // las reglas solo dejan anular lo propio, salvo a Supervisor, Encargado y Administrador
+  if (r.porUid !== window.currentUser.uid && !userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO', 'SUPERVISOR')) { toast(tx('Solo quien lo registró o un supervisor puede anular este registro.'), 'warn'); return; }
+  const H = hoja(tx('Anular el registro'), [x.p.codigo, EQ.get(x.eq).nombre].filter(Boolean).join(' · '), `
+    <p class="lu-note">${esc(tx('El registro no se borra: queda anulado con el motivo, y el punto vuelve a pendiente.'))} (${esc(fmtF(r.dia))}${r.por ? ' · ' + esc(r.por) : ''})</p>
+    <label for="nMot">${esc(tx('Motivo'))} *</label><input id="nMot" maxlength="300" placeholder="${esc(tx('Ej: lo marqué por error'))}"/>
+    <div class="lu-acts"><button type="button" class="vt-btn" data-x>${esc(tx('Cancelar'))}</button><button type="button" class="vt-btn pri" id="nOk">${esc(tx('Anular'))}</button></div>`);
+  H.q('#nOk').onclick = () => { const m = H.q('#nMot').value.trim(); if (!m) { toast(tx('Escribe el motivo.'), 'warn'); return; } H.cerrar(); registrar(x, 'anulado', m, r.id).catch(() => {}); };
+}
+// Registros: se escuchan solo los últimos 45 días (cuida las lecturas del plan gratis) y solo al abrir
+// la pestaña Ruta. Escuchar, y no leer una vez, hace que dos personas en la ruta vean al momento lo que
+// marca la otra. Los puntos de más de 45 días se leen aparte, una vez, por su id (máx. 30 por consulta).
+const VENTANA_DIAS = 45;
+const aReg = d => { const v = d.data({ serverTimestamps: 'estimate' }); return Object.assign({ id: d.id, ms: v.fecha && v.fecha.toMillis ? v.fecha.toMillis() : 0 }, v); };
+let REGS_RECIENTES = [], REGS_LARGOS = [];
+const unirRegs = () => { const vistos = new Set(REGS_RECIENTES.map(r => r.id)); REGS = REGS_RECIENTES.concat(REGS_LARGOS.filter(r => !vistos.has(r.id))); };
+function escucharRegistros() {
+  if (ESCUCHA) return ESCUCHA;
+  const largos = [...new Set(puntosRuta().filter(x => +x.p.frecDias > VENTANA_DIAS).map(x => String(x.p.id)))];
+  const lotes = []; for (let i = 0; i < largos.length; i += 30) lotes.push(largos.slice(i, i + 30));
+  Promise.all(lotes.map(l => db.collection('lubricacion_registros').where('puntoId', 'in', l).get().then(s => s.docs.map(aReg)).catch(e => { console.warn('registros largos:', e.message); return []; })))
+    .then(r => { REGS_LARGOS = r.flat(); unirRegs(); if (VISTA === 'ruta') pintarRuta(); });
+  ESCUCHA = new Promise(listo => {
+    db.collection('lubricacion_registros').where('dia', '>=', fechaMenos(VENTANA_DIAS + 1)).onSnapshot(s => {
+      REGS_RECIENTES = s.docs.map(aReg); unirRegs();
+      REGLEIDO = !s.metadata.fromCache; listo(true);
+      if (VISTA === 'ruta') pintarRuta();
+    }, e => { console.warn('registros de lubricación:', e.message); REGLEIDO = false; listo(false); });
+  });
+  return ESCUCHA;
+}
+
+async function elegir(id, o) {
   SEL = id; $('luEquipo').value = id; lsSet('luEquipo', id);
-  if (history.replaceState) history.replaceState(null, '', '?equipo=' + encodeURIComponent(id));
+  if (!(o && o.sinUrl) && history.replaceState) history.replaceState(null, '', '?equipo=' + encodeURIComponent(id));
   pintar();
   if (id && (mapaDe(id) || {}).fotoV && !fotoDe(id)) { await cargarFoto(id); if (SEL === id) pintar(); }
 }
@@ -552,7 +801,9 @@ function opcionesEquipos() {
 }
 $('luEquipo').addEventListener('change', () => elegir($('luEquipo').value));
 $('luPrint').onclick = () => window.print();
-$('luTabs').querySelectorAll('button').forEach(b => b.onclick = () => { VISTA = b.dataset.t; lsSet('luVista', VISTA); pintar(); });
+$('luTabs').querySelectorAll('button').forEach(b => b.onclick = () => { VISTA = b.dataset.t; lsSet('luVista', VISTA);
+  if (VISTA !== 'mapas' && location.search && history.replaceState) history.replaceState(null, '', location.pathname); // (v80) el enlace ?equipo= es solo para Mapas
+  pintar(); });
 $('luPlantilla').onclick = plantilla;
 $('luElegir').onclick = () => $('luArchivo').click();
 $('luArchivo').onchange = ev => leerArchivo(ev.target.files && ev.target.files[0]);
@@ -569,11 +820,13 @@ window.fbReady.then(async () => {
   LEIDO = !!(sl && sm);
   if (!LEIDO && EDITA) toast(tx('No se pudieron leer los mapas. Recarga la pantalla antes de editar.'), 'warn');
   if (typeof fbOnNaveCambio === 'function') fbOnNaveCambio(() => location.reload());
-  const v = lsGet('luVista'); VISTA = ['mapas', 'lubs'].includes(v) || (v === 'excel' && EDITA) ? v : 'mapas';
-  const q = new URLSearchParams(location.search).get('equipo') || lsGet('luEquipo') || '';
+  const v = lsGet('luVista'); VISTA = ['ruta', 'mapas', 'lubs'].includes(v) || (v === 'excel' && EDITA) ? v : 'ruta';
+  const rf = lsGet('luRutaFil'); RUTA_FIL = FILTROS.some(f => f.k === rf) ? rf : 'hoy';
+  const qUrl = new URLSearchParams(location.search).get('equipo') || '', q = qUrl || lsGet('luEquipo') || '';
   SEL = q && EQ.has(q) ? q : '';
+  if (qUrl && SEL) VISTA = 'mapas'; // abierto desde un enlace o un QR: va directo al mapa de esa máquina
   opcionesEquipos();
-  if (SEL) elegir(SEL); else pintar();
+  if (SEL) elegir(SEL, { sinUrl: !qUrl }); else pintar();
 }).catch(() => {});
 </script>
 </body>
