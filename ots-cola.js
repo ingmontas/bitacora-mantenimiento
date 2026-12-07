@@ -433,7 +433,7 @@ function camposAnalisisBase(ot, tiempoRespuestaMin) {
     TECNICOS: ot.asignadoA || ot.trabajoRealizadoPor || '',
     DESCRIPCION_FALLA: ot.descripcionFalla || '',
     DESCRIPCION_SOLUCION: ot.notaRevision || (proy ? 'Proyecto cerrado por el Administrador' : 'Verificado mediante checklist (predictivo)'),
-    ME: 'm',
+    ME: '', // (v82) sin especialidad de entrada: el cierre por checklist o proyecto no la conoce
     GENERA_OT: 'no',
     PARO_PLANTA: 'no',
     TOTAL_MIN_MAQUINA: 0,

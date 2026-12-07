@@ -649,5 +649,36 @@ service cloud.firestore {
         && request.resource.data.porUid == request.auth.uid && request.resource.data.en == request.time;
       allow delete: if false;
     }
+
+    // ═════ (5 dic 2026, v80) Lubricación: registro de la ruta — SOLO BLOQUE NUEVO ═════
+    // Un documento por punto hecho: quién, cuándo (hora del servidor), gramos y estado.
+    // No se cambia ni se borra (trazabilidad, ISO 9001 7.5.3): si se marcó por error
+    // se agrega otro registro 'anulado' que apunta al primero (refId) con el motivo.
+    function registroLubValido() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['equipoId', 'puntoId', 'codigo', 'equipo', 'componente', 'estado', 'refId', 'nota', 'gramos', 'dia', 'fecha', 'por', 'porUid'])
+        && d.equipoId is string && exists(/databases/$(database)/documents/lubricacion_mapas/$(d.equipoId))
+        && d.puntoId is string && d.puntoId.size() > 0 && d.puntoId.size() <= 20
+        && txtOk(d, 'codigo', 20) && txtOk(d, 'equipo', 100) && txtOk(d, 'componente', 120) && txtOk(d, 'nota', 300) && txtOk(d, 'refId', 40) && txtOk(d, 'por', 100)
+        && d.estado in ['hecho', 'anomalia', 'anulado']
+        && (d.estado != 'anomalia' || d.get('nota', '').size() > 0)
+        && (d.estado != 'anulado' || anulacionLubValida(d))
+        && (d.gramos is int || d.gramos is float) && d.gramos >= 0 && d.gramos <= 100000
+        && d.dia is string && d.dia.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.porUid == request.auth.uid && d.fecha == request.time;
+    }
+    // Anular: el registro anulado es del mismo punto, no es otra anulación, y es propio
+    // (o anula un Supervisor, Encargado o Administrador). El motivo es obligatorio.
+    function anulacionLubValida(d) {
+      let o = get(/databases/$(database)/documents/lubricacion_registros/$(d.get('refId', 'x'))).data;
+      return d.get('refId', '').size() > 0 && d.get('nota', '').size() > 0
+        && o.puntoId == d.puntoId && o.equipoId == d.equipoId && o.estado != 'anulado'
+        && (o.porUid == request.auth.uid || esSupervisorOMas());
+    }
+    match /lubricacion_registros/{id} {
+      allow read: if esTecnicoOMas() || esLubricador();
+      allow create: if (esTecnicoOMas() || esLubricador()) && registroLubValido();
+      allow update, delete: if false;
+    }
   }
 }

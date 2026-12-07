@@ -118,6 +118,7 @@ tbody tr.selected-row{background:var(--color-accent-soft);box-shadow:inset 3px 0
 .eqname{font-weight:600;}
 .areaname{color:var(--muted);font-size:11px;}
 .numcell{font-family:var(--font-mono);white-space:nowrap;}
+.esp-decision{display:grid;gap:4px;margin:4px 0 12px;padding:10px 12px;border-radius:10px;background:var(--color-primary-soft);font-size:14px;} /* (v82) */
 .numcell .sub-txt{white-space:normal;color:var(--muted);font-size:11px;margin-top:3px;max-width:220px;min-width:160px;font-family:var(--font-sans);}
 #predTable td:last-child{min-width:280px;}
 .toolbar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;align-items:center;}
@@ -302,6 +303,8 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:40px;font-
     <select id="fTipo" aria-label="Tipo"><option value="">Todos los tipos</option></select>
     <!-- (28 oct 2026) Criticidad del equipo (catálogo, 0 lecturas). "Todas" = no quita nada. -->
     <select id="fCrit" aria-label="Criticidad"><option value="">Todas las criticidades</option><option value="A">A · Crítico</option><option value="B">B · Importante</option><option value="C">C · Normal</option><option value="N">Sin evaluar</option></select>
+    <!-- (v82) Especialidad de la falla (campo ME de la Bitácora). -->
+    <select id="fEsp" aria-label="Especialidad"><option value="">Todas las especialidades</option><option value="m">Mecánica</option><option value="e">Eléctrica</option><option value="me">Electromecánica</option><option value="n">Neumática</option><option value="h">Hidráulica</option><option value="el">Electrónica</option><option value="x">Sin clasificar</option></select>
     <div class="chips" id="chipBox"></div>
     <button class="secondary small" id="clearSelBtn">Limpiar filtros</button>
   </div>
@@ -383,6 +386,15 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:40px;font-
       <div class="cardsub" id="critKpisSub">Mismas fórmulas del Resumen para los equipos A · Crítico, B · Importante, C · Normal y sin evaluar. Aplica todos los filtros menos el de criticidad. Clic en una fila para filtrar.</div>
       <div style="overflow-x:auto;"><table id="critKpisTable"><thead><tr><th>Criticidad</th><th>Equipos</th><th>OTs</th><th>Correctivos</th><th>Paro por fallas</th><th>MTBF prom.</th><th>MTTR</th><th>Disponibilidad</th></tr></thead><tbody id="critKpisBody"></tbody></table></div>
     </div>
+    <!-- (v82) Fallas por especialidad: los mismos indicadores, separados por Mecánica, Eléctrica, Electromecánica,
+         Neumática, Hidráulica y Electrónica. Solo correctivos (la especialidad se elige al registrar la falla). -->
+    <div class="card mb" id="cardEspKpis" style="margin-top:16px;">
+      <h2>Fallas por especialidad</h2>
+      <div class="cardsub">Correctivos separados por la especialidad elegida en la Bitácora. Aplica todos los filtros menos el de especialidad. Clic en una fila para ver todo el análisis de esa especialidad.</div>
+      <div id="espDecision" class="esp-decision"></div>
+      <div style="overflow-x:auto;"><table id="espKpisTable"><thead><tr><th>Especialidad</th><th>Fallas</th><th>% de fallas</th><th>Paro por fallas</th><th>MTTR</th><th>Tiempo técnico prom.</th><th>MTBF prom.</th><th>Equipo con más paro</th><th>Área con más fallas</th></tr></thead><tbody id="espKpisBody"></tbody></table></div>
+      <div class="cardsub" id="espNota" style="margin-top:8px;"></div>
+    </div>
     <!-- (10 nov 2026) Calidad de los datos + reporte de la semana para gerencia -->
     <div class="grid2 even" style="margin-top:16px;">
       <div class="card"><h2>Calidad de los datos</h2><div class="cardsub">Una app de mantenimiento es tan buena como los datos que le meten. Período y filtros elegidos.</div><div id="saludDatos"></div></div>
@@ -433,7 +445,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:40px;font-
       <h2>Fallas por código (ISO 14224)</h2>
       <div class="cardsub">Correctivos del período y filtros elegidos. De mayor a menor; el % acumulado muestra dónde está el 80 %.</div>
       <div class="toolbar" id="codSel" role="group" aria-label="Agrupar por">
-        <button type="button" class="chip-btn on" data-cod="modo">Modo de falla</button><button type="button" class="chip-btn" data-cod="causa">Causa</button><button type="button" class="chip-btn" data-cod="accion">Acción</button><button type="button" class="chip-btn" data-cod="pieza">Pieza</button><button type="button" class="chip-btn" data-cod="eqmodo">Equipo y modo</button>
+        <button type="button" class="chip-btn on" data-cod="modo">Modo de falla</button><button type="button" class="chip-btn" data-cod="causa">Causa</button><button type="button" class="chip-btn" data-cod="accion">Acción</button><button type="button" class="chip-btn" data-cod="esp">Especialidad</button><button type="button" class="chip-btn" data-cod="pieza">Pieza</button><button type="button" class="chip-btn" data-cod="eqmodo">Equipo y modo</button>
       </div>
       <div id="codPareto"></div>
     </div>
@@ -813,7 +825,7 @@ const isNoResuelto = sol => { sol=(sol||'').toLowerCase(); return ['no soluciona
 // muestra tal cual (gris) y tampoco es correctivo.
 
 /* ---------- estado de filtros y ficha ---------- */
-const F = { periodo:'todo', area:'', tecnico:'', tipo:'', semana:'', causa:'', crit:'' };
+const F = { periodo:'todo', area:'', tecnico:'', tipo:'', semana:'', causa:'', crit:'', esp:'' };
 let ficha = null; // {mode:'equipo'|'area'|'tecnico', val}
 // (25 oct 2026, Etapa 3) Barra Nave → Área → Línea → Equipo (filtros.js). F.area
 // es el área elegida en ella (las gráficas y tablas la siguen usando igual).
@@ -832,6 +844,7 @@ function predsAlcance(){
     semana: r=>!F.semana || weekOf(r)===F.semana,
     causa: r=>!F.causa || r.causa===F.causa,
     crit: r=>!F.crit || (critDeFila(r) || 'N')===F.crit, // (28 oct 2026)
+    esp: r=>!F.esp || fbEspecialidad(r.me)===F.esp, // (v82)
   };
 }
 // (28 oct 2026) Criticidad del equipo de una OT (catálogo de 12 h, 0 lecturas). '' = sin evaluar.
@@ -877,7 +890,7 @@ function render(){
   fillSelect('fTecnico', [...new Set(rowsAll.flatMap(r=>splitTecnicos(r.tecnicos)))].sort(), 'Todos los técnicos', F.tecnico);
   fillSelect('fTipo', [...new Set(rowsAll.map(r=>r.tipoMant||'Sin clasificar'))].sort(), 'Todos los tipos', F.tipo);
   $('fPeriodo').value = F.periodo;
-  $('fCrit').value = F.crit;
+  $('fCrit').value = F.crit; $('fEsp').value = F.esp;
 
   /* filtros: cada gráfica que filtra se dibuja SIN su propio filtro, y resalta lo elegido */
   const periodRows = F.periodo==='todo' ? rowsAll : rowsAll.filter(r=>enPeriodo(r, ref));
@@ -885,7 +898,7 @@ function render(){
   const rowsExcept = k => periodRows.filter(r=>Object.entries(preds).every(([kk,f])=>kk===k || f(r)));
   const scopeRows = rowsExcept(null);
   window._scopeRows = scopeRows;
-  window._hasFilter = F.periodo!=='todo' || ['area','tecnico','tipo','semana','causa','crit'].some(k=>F[k]) || ubicActiva();
+  window._hasFilter = F.periodo!=='todo' || ['area','tecnico','tipo','semana','causa','crit','esp'].some(k=>F[k]) || ubicActiva();
 
   /* chips para filtros que no tienen selector propio */
   const chips = [];
@@ -1026,6 +1039,7 @@ function render(){
   renderConclusiones({scopeRows, correctivos, totalDowntime, pctCorr, areaSorted, weeksSorted, weekCounts});
   renderGestion(); // (14 oct 2026) indicadores de gestión
   renderCritKpis(rowsExcept('crit'), ref); // (28 oct 2026)
+  renderEspKpis(rowsExcept('esp'), ref); // (v82)
   if ($('tab-seguridad').classList.contains('active')) renderSeguridadAn();
   renderMundial(); renderRcaAn(); renderTendAn(); // (28 oct 2026) solo dibujan si su pestaña está abierta
   if (ficha) renderFicha();
@@ -1044,6 +1058,35 @@ function renderCritKpis(rows, ref){
     return { n, t, equipos: eqs.filter(e=>((typeof fbCritNivel==='function'?fbCritNivel(e):e.criticidad)||'N')===n).length, ots: sub.length, correctivos: k.correctivos.length, paroH: k.totalDowntime/60, mtbf: k.mtbfAvg, mttr: k.mttrAvg, disp: k.disp };
   });
   body.innerHTML = window._critKpis.map(x=>`<tr data-crit="${x.n}" style="cursor:pointer;${F.crit===x.n?'background:var(--color-primary-soft);':''}"><td style="white-space:nowrap;">${x.n==='N'?'<span class="fbc fbc-N">Sin evaluar</span>':(typeof fbCritBadge==='function'?fbCritBadge(x.n):esc(x.t))}</td><td class="numcell">${x.equipos}</td><td class="numcell">${x.ots}</td><td class="numcell">${x.correctivos}</td><td class="numcell">${x.paroH.toFixed(0)}h</td><td class="numcell">${x.mtbf!=null?x.mtbf.toFixed(1)+' d':'—'}</td><td class="numcell">${x.mttr!=null?fmtHM(x.mttr):'—'}</td><td class="numcell">${x.disp!=null?x.disp.toFixed(1)+'%':'—'}</td></tr>`).join('');
+}
+
+/* ══════ (v82) FALLAS POR ESPECIALIDAD ══════
+   Mismas fórmulas (calcKpis) sobre los correctivos de cada especialidad. 0 lecturas. */
+function renderEspKpis(rows, ref){
+  const body = $('espKpisBody'); if (!body) return;
+  const corr = rows.filter(isCorr), n = corr.length;
+  const top = (l, key, val) => { const m = {}; l.forEach(r => { const k = key(r); if (k) m[k] = (m[k]||0) + val(r); }); const t = Object.entries(m).sort((a,b)=>b[1]-a[1])[0]; return t ? t : null; };
+  const filas = FB_ESPECIALIDAD.orden.map(k=>{
+    const sub = corr.filter(r=>fbEspecialidad(r.me)===k); if (!sub.length) return null;
+    const kp = calcKpis(sub, ref);
+    const eq = top(sub, r=>canonEquipo(r), r=>+r.minMaquina||0), ar = top(sub, r=>r.area||'', ()=>1);
+    if (eq) { const f0 = sub.find(r=>canonEquipo(r)===eq[0]); eq.id = f0 ? idEquipoFila(f0) : ''; } // para abrir su Equipo 360
+    return { k, t: FB_ESPECIALIDAD.txt[k], n: sub.length, pct: n ? sub.length/n*100 : 0, paroH: kp.totalDowntime/60, mttr: kp.mttrAvg, tec: kp.tecAvg, mtbf: kp.mtbfAvg, eq, ar };
+  }).filter(Boolean);
+  window._espKpis = filas;
+  body.innerHTML = filas.length ? filas.map(x=>`<tr data-esp="${x.k}" style="cursor:pointer;${F.esp===x.k?'background:var(--color-primary-soft);':''}"><td style="white-space:nowrap;font-weight:600;">${esc(x.t)}</td><td class="numcell">${x.n}</td><td class="numcell">${x.pct.toFixed(0)}%</td><td class="numcell">${x.paroH.toFixed(1)}h</td><td class="numcell">${x.mttr!=null?fmtHM(x.mttr):'—'}</td><td class="numcell">${x.tec!=null?fmtHM(x.tec):'—'}</td><td class="numcell">${x.mtbf!=null?x.mtbf.toFixed(1)+' d':'—'}</td><td>${x.eq&&x.eq[1]>0?(x.eq.id?`<a class="esp-eq" href="hoja-vida.html?id=${encodeURIComponent(x.eq.id)}">${esc(x.eq[0])}</a>`:esc(x.eq[0]))+' · '+(x.eq[1]/60).toFixed(1)+'h':'—'}</td><td>${x.ar?esc(x.ar[0])+' · '+x.ar[1]:'—'}</td></tr>`).join('')
+    : '<tr><td colspan="9" class="empty">No hay correctivos en este alcance.</td></tr>';
+  // Para decidir: dónde está el paro, la reparación más lenta y la mayor cantidad de fallas (solo especialidades clasificadas).
+  const cl = filas.filter(x=>x.k!=='x'), paroTot = filas.reduce((a,x)=>a+x.paroH,0);
+  const mx = f => cl.slice().sort((a,b)=>f(b)-f(a))[0];
+  const dParo = mx(x=>x.paroH), dN = mx(x=>x.n), dMttr = cl.filter(x=>x.mttr!=null && x.n>=3).sort((a,b)=>b.mttr-a.mttr)[0];
+  $('espDecision').innerHTML = cl.length ? [
+    dParo && dParo.paroH>0 ? `<div><b>Más paro:</b> <span>${esc(dParo.t)}</span> · <span>${dParo.paroH.toFixed(1)}h</span> · <span>${paroTot?Math.round(dParo.paroH/paroTot*100):0}% del paro por fallas</span>${dParo.eq&&dParo.eq[1]>0?` · <span>sobre todo ${esc(dParo.eq[0])}</span>`:''}</div>` : '',
+    dN ? `<div><b>Más fallas:</b> <span>${esc(dN.t)}</span> · <span>${dN.n} (${dN.pct.toFixed(0)}%)</span>${dN.ar?` · <span>sobre todo en ${esc(dN.ar[0])}</span>`:''}</div>` : '',
+    dMttr ? `<div><b>Reparación más lenta:</b> <span>${esc(dMttr.t)}</span> · <span>${fmtHM(dMttr.mttr)} por falla</span></div>` : '',
+  ].join('') : '';
+  const sin = filas.find(x=>x.k==='x');
+  $('espNota').innerHTML = (sin ? `<span>${sin.n===1 ? '1 correctivo sin especialidad.' : sin.n+' correctivos sin especialidad.'}</span> ` : '') + '<span>Los correctivos registrados antes de este cambio traían M marcada de entrada: parte de lo que aparece como Mecánica puede ser de otra especialidad.</span>';
 }
 
 /* ══════ (28 oct 2026) SEGURIDAD: permisos de trabajo / LOTO ══════
@@ -2074,14 +2117,17 @@ function renderCodigos(rows){
   const cont = $('codPareto'); if (!cont) return;
   document.querySelectorAll('#codSel [data-cod]').forEach(b=>b.classList.toggle('on', b.dataset.cod===_codPor));
   const corr = _codRows.filter(isCorr);
-  const val = r => _codPor==='eqmodo' ? (r.modo ? canonEquipo(r)+' · '+r.modo : '') : String(r[_codPor]||'').trim();
+  // (v82) Especialidad: las 6 (Mecánica … Electrónica); sin clasificar no entra en la tabla.
+  const espTxt = r => { const k = fbEspecialidad(r.me); return k === 'x' ? '' : FB_ESPECIALIDAD.txt[k]; };
+  const val = r => _codPor==='eqmodo' ? (r.modo ? canonEquipo(r)+' · '+r.modo : '') : _codPor==='esp' ? espTxt(r) : String(r[_codPor]||'').trim();
   const g = {}; let sin = 0;
   corr.forEach(r=>{ const k = val(r); if (!k){ sin++; return; } (g[k] = g[k] || {k, n:0, min:0}); g[k].n++; g[k].min += r.minMaquina||0; });
   const items = Object.values(g).sort((a,b)=>b.n-a.n || b.min-a.min);
   const tot = items.reduce((s,x)=>s+x.n,0);
+  if (!items.length && _codPor==='esp'){ cont.innerHTML = '<div class="empty">'+(corr.length ? 'Ningún correctivo de este alcance tiene especialidad. Se elige en la Bitácora al registrar la falla.' : 'No hay correctivos en este alcance.')+'</div>'; return; }
   if (!items.length){ cont.innerHTML = '<div class="empty">'+(corr.length ? 'Ningún correctivo de este alcance tiene este código todavía. Se llena al registrar el trabajo en Trabajos (Modo de falla y Acción).' : 'No hay correctivos en el alcance actual.')+'</div>'; return; }
   const max = items[0].n; let acum = 0;
-  cont.innerHTML = '<div style="overflow-x:auto;"><table class="cod-tabla"><thead><tr><th>'+esc({modo:'Modo de falla',causa:'Causa',accion:'Acción',pieza:'Pieza',eqmodo:'Equipo y modo'}[_codPor])+'</th><th class="num">N°</th><th></th><th class="num">%</th><th class="num">% acumulado</th><th class="num">Paro (min)</th></tr></thead><tbody>'
+  cont.innerHTML = '<div style="overflow-x:auto;"><table class="cod-tabla"><thead><tr><th>'+esc({modo:'Modo de falla',causa:'Causa',accion:'Acción',pieza:'Pieza',eqmodo:'Equipo y modo',esp:'Especialidad'}[_codPor])+'</th><th class="num">N°</th><th></th><th class="num">%</th><th class="num">% acumulado</th><th class="num">Paro (min)</th></tr></thead><tbody>'
     + items.slice(0,15).map(x=>{ acum += x.n; const p = x.n/tot*100, pa = acum/tot*100;
       return '<tr'+(pa - p < 80 ? ' class="vital"' : '')+'><td>'+esc(x.k)+'</td><td class="num">'+x.n+'</td><td class="barcell"><span style="width:'+Math.max(3, x.n/max*100)+'%"></span></td><td class="num">'+Math.round(p)+' %</td><td class="num">'+Math.round(pa)+' %</td><td class="num">'+Math.round(x.min)+'</td></tr>'; }).join('')
     + '</tbody></table></div>'
@@ -2342,9 +2388,11 @@ $('fPeriodo').addEventListener('change', e=>{
 $('fTecnico').addEventListener('change', e=>{ F.tecnico = e.target.value; render(); });
 $('fTipo').addEventListener('change', e=>{ F.tipo = e.target.value; render(); });
 $('fCrit').addEventListener('change', e=>{ F.crit = e.target.value; render(); });
+$('fEsp').addEventListener('change', e=>{ F.esp = e.target.value; render(); }); // (v82)
+$('espKpisBody').addEventListener('click', e=>{ if (e.target.closest('a')) return; const tr = e.target.closest('tr[data-esp]'); if (tr){ F.esp = F.esp===tr.dataset.esp ? '' : tr.dataset.esp; render(); } });
 $('critKpisBody').addEventListener('click', e=>{ const tr = e.target.closest('tr[data-crit]'); if (tr){ F.crit = F.crit===tr.dataset.crit ? '' : tr.dataset.crit; render(); } });
 $('chipBox').addEventListener('click', e=>{ const b=e.target.closest('[data-chip]'); if (b){ F[b.dataset.chip]=''; render(); } });
-$('clearSelBtn').addEventListener('click',()=>{ Object.assign(F, {periodo:'todo', area:'', tecnico:'', tipo:'', semana:'', causa:'', crit:''}); if (ubic) ubic.limpiar(); render(); });
+$('clearSelBtn').addEventListener('click',()=>{ Object.assign(F, {periodo:'todo', area:'', tecnico:'', tipo:'', semana:'', causa:'', crit:'', esp:''}); if (ubic) ubic.limpiar(); render(); });
 
 $('searchBox').addEventListener('input', renderTable);
 $('cmpMetrica').addEventListener('change', renderComparativo);
@@ -2416,7 +2464,7 @@ function rowToOtRecord(r){
     Title: r.ot || ('OT-'+Date.now()+'-'+Math.random().toString(36).slice(2,6)),
     SEMANA:r.semana||'', FECHA:r.fecha||'', LINEA_EQUIPO:r.area||'', TIPO_MAQUINA:r.tipoMaquina||'', EQUIPO:r.equipo||'', PIEZA:r.pieza||'',
     DESCRIPCION_FALLA:r.falla||'', DESCRIPCION_SOLUCION:r.solucion||'', H_INICIO:'', H_TECNICO:'', H_FINAL:'',
-    TOTAL_MIN_MAQUINA:r.minMaquina||0, TOTAL_MIN_TECNICO:r.minTecnico||0, ME:r.me||'m', GENERA_OT:'no',
+    TOTAL_MIN_MAQUINA:r.minMaquina||0, TOTAL_MIN_TECNICO:r.minTecnico||0, ME:r.me||'', GENERA_OT:'no',
     TIPO_MANTENIMIENTO:r.tipoMant||'Sin clasificar', PARO_PLANTA:r.paroPlanta||'no', TECNICOS:r.tecnicos||'',
     TIEMPO_RESPUESTA_MIN:(r.tiempoRespuestaMin!=null?r.tiempoRespuestaMin:null)
   };

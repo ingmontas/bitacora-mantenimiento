@@ -14,6 +14,7 @@
 //   solicitudes_repuestos  tecnicoUid == yo, estado == pendiente · estado == pendiente (Almacén)              límite 10 / 30
 //   herramientas_asignadas tecnico == yo, aceptada == false                                                    límite 10
 //   herramientas_arqueos   rrhh.estado == enviado (RR.HH.)                                                    límite 30
+//   ots            FECHA en los últimos 30 días, más recientes primero (Encargado y Administrador, v82)       límite 300
 //   config/respaldo (Administrador, 1 lectura)
 // Indicadores y alertas de tendencia: copia que deja Análisis en el celular (0 lecturas).
 // ══════════════════════════════════════════════════════════════════════
@@ -72,6 +73,12 @@
     if (mant) {
       tarea('abiertas', col('ots').where('estado', 'in', esSup() ? ['pendiente', 'en_atencion', 'planificada', 'rechazada', 'en_revision'] : ['pendiente', 'en_atencion']).limit(esSup() ? 40 : 20).get(), docs);
       tarea('rca', col('ots').where('rcaRequerido', '==', true).limit(20).get(), docs);
+    }
+    // (v82) Encargado y Administrador: correctivos de los últimos 30 días para ver qué equipos fallan seguido
+    // (FB_REINC). Una consulta de rango sobre FECHA (índice simple), con límite.
+    if (r === ENC || r === ADM) {
+      const d30 = fbParseFecha(fbHoy()); d30.setDate(d30.getDate() - (FB_REINC.dias - 1));
+      tarea('reinc', col('ots').where('FECHA', '>=', fbFechaLocal(d30)).where('FECHA', '<=', fbHoy()).orderBy('FECHA', 'desc').limit(300).get(), docs);
     }
     if (r === TEC || (mant && (window.currentUserRole || {}).tecnico)) {
       if (yo()) tarea('misTrabajos', col('ots').where('asignadoA', '==', yo()).where('estado', 'in', ['planificada', 'rechazada']).limit(15).get(), docs);
@@ -171,6 +178,13 @@
     const loto = (D.loto || []);
     if (loto.length) cards.push({ id: 'loto', ic: 'shield', tono: 'warn', titulo: T('c_loto'), n: loto.length, score: 75, mas: { href: 'bitacora.html#avisos' },
       items: loto.map(p => ({ href: 'bitacora.html#avisos', t: esc(p.equipoNombre || '—'), badge: badge(p.estado === 'por_autorizar' ? 'warn' : 'info', T('loto_' + p.estado)), meta: p.otFolio ? `<span class="mono">${esc(p.otFolio)}</span>` : '' })) });
+    // 4b) (v82) Equipos que fallan seguido (Encargado y Administrador)
+    if (D.reinc && (r === ENC || r === ADM)) {
+      const rein = fbReincPorEquipo(D.reinc.filter(enNave)); // misma regla que las marcas de Equipo 360 y la cola
+      if (rein.length) cards.push({ id: 'reinc', ic: 'alert', tono: 'danger', titulo: T('c_reinc'), n: rein.length, score: 70, max: 5,
+        cuerpo: `<p class="hoy-sub">${esc(T('reinc_sub'))}</p>`,
+        items: rein.map(x => ({ href: x.id ? 'hoja-vida.html?id=' + encodeURIComponent(x.id) : 'hoja-vida.html', t: esc(x.nombre), badge: badge('danger', T('reinc_n', { n: x.n })), meta: critBadge(x.id && typeof fbCriticidadDeEquipo === 'function' ? fbCriticidadDeEquipo(x.id) : '') })) });
+    }
     // 5) RCA: mías pendientes (técnico) · por validar (supervisión)
     const rcas = (D.rca || []).filter(enNave);
     const rcaMias = r === TEC || (window.currentUserRole || {}).tecnico ? rcas.filter(o => rcaEstado(o) === 'pendiente' && esMio(o.TECNICOS)) : [];

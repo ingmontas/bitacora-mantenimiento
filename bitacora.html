@@ -315,6 +315,18 @@
     .dd-nota { padding: 12px; font-size: 13.5px; color: var(--muted); }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chips:empty { display: none; }
+    /* (6 dic 2026) Especialidad de la falla (campo ME): filtro del historial y etiqueta */
+    .esp-card { margin: 12px 0 4px; }
+    .esp-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .esp-row .toggle-btn { min-height: 48px; padding: 0 4px; font-size: 13px; white-space: normal; line-height: 1.15; min-width: 0; }
+    .esp-req { font-weight: 400; color: var(--muted); }
+    @media (max-width: 380px) { .esp-row { grid-template-columns: repeat(2, 1fr); } }
+    .esp-card.falta .esp-row { outline: 2px solid var(--color-danger); outline-offset: 3px; border-radius: 10px; }
+    .me-fil { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+    .me-fil button { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: 600 13px var(--font-sans); cursor: pointer; }
+    .me-fil button.on { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
+    .tag-me { background: var(--color-surface-2); color: var(--text); }
+    .me-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
     .chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 38px; padding: 0 10px 0 12px; border-radius: 999px; border: none; background: var(--chip); color: var(--accent-dark); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
     .chip::after { content: ''; position: absolute; inset: -3px 0; }
     .chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -473,6 +485,18 @@
         <button type="button" class="toggle-btn" data-val="Predictivo" onclick="selectToggle('tipo-mto-group',this)">Predictivo</button>
         <button type="button" class="toggle-btn" data-val="Proyecto" onclick="selectToggle('tipo-mto-group',this)">Proyecto</button>
       </div>
+      <!-- (v82) Especialidad de la falla: 6 opciones, ninguna marcada de entrada; obligatoria en correctivos. -->
+      <div class="esp-card">
+        <span class="nf-lbl">Especialidad <span class="esp-req">(obligatoria en fallas)</span></span>
+        <div class="toggle-row esp-row" id="me-group" role="group" aria-label="Especialidad">
+          <button type="button" class="toggle-btn" data-val="m" onclick="selectToggle('me-group',this)">Mecánica</button>
+          <button type="button" class="toggle-btn" data-val="e" onclick="selectToggle('me-group',this)">Eléctrica</button>
+          <button type="button" class="toggle-btn" data-val="m/e" onclick="selectToggle('me-group',this)">Electromecánica</button>
+          <button type="button" class="toggle-btn" data-val="n" onclick="selectToggle('me-group',this)">Neumática</button>
+          <button type="button" class="toggle-btn" data-val="h" onclick="selectToggle('me-group',this)">Hidráulica</button>
+          <button type="button" class="toggle-btn" data-val="el" onclick="selectToggle('me-group',this)">Electrónica</button>
+        </div>
+      </div>
       <!-- Comparación con Maximo/SAP (28 sep 2026): causa estructurada de una
            lista corta (ver CAUSAS_FALLA) además de la descripción libre. -->
       <div class="grid2">
@@ -493,17 +517,9 @@
       </div>
       <div id="duracion-display" class="dur"></div>
       <details class="mas" id="mas-opciones">
-        <summary>Más opciones <small id="mas-resumen">M/E · Genera OT · Paró planta · Prioridad</small></summary>
+        <summary>Más opciones <small id="mas-resumen">Genera OT · Paró planta · Prioridad</small></summary>
         <div class="mas-body">
           <div class="grid2">
-            <div>
-              <span class="nf-lbl">M / E</span>
-              <div class="toggle-row" id="me-group">
-                <button type="button" class="toggle-btn sel" data-val="m" onclick="selectToggle('me-group',this)">M</button>
-                <button type="button" class="toggle-btn" data-val="e" onclick="selectToggle('me-group',this)">E</button>
-                <button type="button" class="toggle-btn" data-val="m/e" onclick="selectToggle('me-group',this)">M/E</button>
-              </div>
-            </div>
             <div>
               <span class="nf-lbl">Genera OT</span>
               <div class="toggle-row" id="ot-group">
@@ -610,6 +626,7 @@
     </div>
     <!-- (25 oct 2026, Etapa 3) Filtro Nave → Área → Línea → Equipo -->
     <div id="fUbicHist" style="margin:0 0 10px;"></div>
+    <div class="me-fil" id="meFilHist" role="group" aria-label="Especialidad"></div>
     <!-- (5 oct 2026) Por rendimiento y cuota gratis solo se leen los últimos 30 días;
          "Ver más" suma el siguiente tramo y el otro botón trae todo (ver ampliarHistorial). -->
     <div id="hist-alcance" style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted);margin-bottom:10px;flex-wrap:wrap;">
@@ -676,6 +693,11 @@
       <div class="stat-box"><div class="stat-num" style="color:var(--color-danger-text)" id="s-correctivo">—</div><div class="stat-lbl">Correctivos</div></div>
       <div class="stat-box"><div class="stat-num" style="color:var(--color-success-text)" id="s-preventivo">—</div><div class="stat-lbl">Preventivos</div></div>
       <div class="stat-box"><div class="stat-num" style="color:var(--color-warn-text)" id="s-paro">—</div><div class="stat-lbl">Paros Planta</div></div>
+    </div>
+    <div class="card" id="me-card" style="display:none">
+      <div style="font-weight:700;margin-bottom:2px"><span data-icon="wrench"></span> Fallas por especialidad</div>
+      <div class="card-sub">OTs correctivas según la especialidad elegida en la Bitácora. Las registradas antes de este cambio traían M marcada de entrada, así que entre ellas hay fallas contadas como mecánicas que no lo eran. Toca una para ver esas fallas en el Historial.</div>
+      <div id="me-bars"></div>
     </div>
     <div class="card" id="lineas-card" style="display:none">
       <div style="font-weight:700;margin-bottom:12px"><span data-icon="factory"></span> Top Áreas</div>
@@ -2321,12 +2343,15 @@ window.otcAlPintar = n => {
 function selectToggle(groupId, btn) {
   document.querySelectorAll('#' + groupId + ' .toggle-btn').forEach(b => b.classList.remove('sel'));
   btn.classList.add('sel');
-  if (groupId === 'tipo-mto-group') renderSegForm(); // (28 oct 2026) LOTO según el tipo de trabajo
+  if (groupId === 'tipo-mto-group') { renderSegForm(); if (btn.dataset.val !== 'Correctivo') document.querySelector('.esp-card').classList.remove('falta'); } // (28 oct 2026) LOTO según el tipo de trabajo
+  if (groupId === 'me-group') btn.closest('.esp-card').classList.remove('falta');
 }
 function getToggle(groupId) {
   const sel = document.querySelector('#' + groupId + ' .toggle-btn.sel');
   return sel ? sel.dataset.val : '';
 }
+// (v82) Deja un grupo sin nada elegido (la especialidad no trae valor de entrada).
+function limpiarToggle(groupId) { document.querySelectorAll('#' + groupId + ' .toggle-btn').forEach(b => b.classList.remove('sel')); }
 function selectToggleByValue(groupId, val) {
   // (5 oct 2026) Se busca por comparación y no armando un selector CSS con el
   // valor del registro (un valor con comillas rompía querySelector).
@@ -2407,7 +2432,7 @@ function fillFormFromRecord(r) {
   updateDuration();
 
   selectToggleByValue('tipo-mto-group', r.TIPO_MANTENIMIENTO || 'Correctivo');
-  selectToggleByValue('me-group', r.ME || 'm');
+  limpiarToggle('me-group'); if (r.ME) selectToggleByValue('me-group', FB_ESPECIALIDAD.codigo[fbEspecialidad(r.ME)] || '');
   selectToggleByValue('ot-group', r.GENERA_OT || 'no');
   selectToggleByValue('paro-group', r.PARO_PLANTA || 'no');
   selectToggleByValue('prioridad-group', r.PRIORIDAD || 'media');
@@ -2482,7 +2507,13 @@ async function submitForm() {
   if (!planta) faltan.push('Planta');
   if (!linea) faltan.push('Área');
   if (!falla) faltan.push('Falla');
-  if (faltan.length) { showToast('Completa: ' + faltan.join(', '), 'error'); return; }
+  // (v82) En una falla (correctivo) la especialidad es obligatoria y no viene marcada.
+  // Al editar un registro viejo que no la tenía no se exige (se respeta lo que ya estaba).
+  if (getToggle('tipo-mto-group') === 'Correctivo' && !getToggle('me-group') && !(_modoForm === 'editar' && window.editingRecord && !window.editingRecord.ME)) faltan.push('Especialidad');
+  if (faltan.length) {
+    if (faltan.includes('Especialidad')) document.getElementById('me-group').closest('.esp-card').classList.add('falta');
+    showToast('Completa: ' + faltan.join(', '), 'error'); return;
+  }
   if (!fbParseFecha(fecha)) { showToast('Falta la Fecha', 'error'); return; }
   // (7 oct 2026) Al cerrar un aviso hay que decir si se usaron repuestos.
   if ((_modoForm === 'aviso' || _modoForm === 'ot') && !_repModo) {
@@ -2558,7 +2589,7 @@ async function submitForm() {
     H_FINAL: hFinal,
     TOTAL_MIN_MAQUINA: minMaq,
     TOTAL_MIN_TECNICO: minTec,
-    ME: getToggle('me-group') || 'm',
+    ME: getToggle('me-group') || (_modoForm === 'editar' && window.editingRecord ? (window.editingRecord.ME || '') : ''), // texto viejo no reconocido se conserva
     GENERA_OT: getToggle('ot-group') || 'no',
     PRIORIDAD: getToggle('prioridad-group') || 'media',
     TIPO_MANTENIMIENTO: getToggle('tipo-mto-group') || 'Correctivo',
@@ -2893,7 +2924,7 @@ function resetForm() {
   document.getElementById('f-hfinal').value = '';
   updateDuration();
   selectToggle('tipo-mto-group', document.querySelector('#tipo-mto-group [data-val="Correctivo"]'));
-  selectToggle('me-group', document.querySelector('#me-group [data-val="m"]'));
+  limpiarToggle('me-group'); document.querySelector('.esp-card').classList.remove('falta');
   selectToggle('ot-group', document.querySelector('#ot-group [data-val="no"]'));
   selectToggle('paro-group', document.querySelector('#paro-group [data-val="no"]'));
   selectToggle('prioridad-group', document.querySelector('#prioridad-group [data-val="media"]'));
@@ -2913,18 +2944,36 @@ function resetForm() {
 }
 
 // ══════ HISTORY ══════
+// (6 dic 2026) Especialidad de la falla (campo ME): textos y normalización en firebase-init.js.
+const ME_TXT = FB_ESPECIALIDAD.txt, ME_CORTO = FB_ESPECIALIDAD.corto, ME_ORDEN = FB_ESPECIALIDAD.orden, meNorm = fbEspecialidad;
+const espTxt = v => { const k = meNorm(v); return k === 'x' ? '' : ME_TXT[k]; }; // texto para Excel y CSV
+let meFilHist = ''; // '' = todas
+let meSoloCorr = false; // al venir del Resumen: solo correctivos, igual que lo contado
+function pintarMeFilHist(base) {
+  const hay = ME_ORDEN.filter(k => base.some(r => meNorm(r.ME) === k));
+  const el = document.getElementById('meFilHist');
+  el.innerHTML = hay.length > 1 || meFilHist ? ['', ...hay].map(k => `<button type="button" class="${meFilHist === k ? 'on' : ''}" data-me="${k}">${esc(k ? ME_TXT[k] : 'Toda especialidad')}</button>`).join('')
+    + (meFilHist ? `<button type="button" class="${meSoloCorr ? 'on' : ''}" data-corr="1">${esc('Solo correctivos')}</button>` : '') : '';
+}
+document.getElementById('meFilHist').addEventListener('click', ev => {
+  if (ev.target.closest('[data-corr]')) { meSoloCorr = !meSoloCorr; renderHistory(); return; }
+  const b = ev.target.closest('[data-me]'); if (!b) return;
+  meFilHist = b.dataset.me; if (!meFilHist) meSoloCorr = false; renderHistory();
+});
 function renderHistory() {
   const list = document.getElementById('history-list');
   const q = document.getElementById('search-input').value.toLowerCase();
 
-  const filtered = allRecords.filter(r => {
+  const base = allRecords.filter(r => {
     if (!q) return true;
     return [r.LINEA_EQUIPO, r.EQUIPO, r.TIPO_MANTENIMIENTO, r.DESCRIPCION_FALLA, r.TECNICOS].join(' ').toLowerCase().includes(q);
   }).filter(enUbicHist);
+  pintarMeFilHist(base);
+  const filtered = meFilHist ? base.filter(r => meNorm(r.ME) === meFilHist && (!meSoloCorr || r.TIPO_MANTENIMIENTO === 'Correctivo')) : base;
   window._historyFiltrada = filtered; // (Etapa 3) lo que se ve, para el Excel
 
   if (filtered.length === 0) {
-    list.innerHTML = `<div class="empty"><span class="emoji"><span data-icon="inbox"></span></span><p>Sin registros${q || (ubicHist && ubicHist.activo()) ? ' con ese filtro' : ''}.<br/>Crea el primero en "Nuevo".</p></div>`;
+    list.innerHTML = `<div class="empty"><span class="emoji"><span data-icon="inbox"></span></span><p>Sin registros${q || meFilHist || (ubicHist && ubicHist.activo()) ? ' con ese filtro' : ''}.<br/>Crea el primero en "Nuevo".</p></div>`;
     return;
   }
 
@@ -2935,7 +2984,8 @@ function renderHistory() {
   list.innerHTML = filtered.map((r,idx) => {
     const tipo = (r.TIPO_MANTENIMIENTO || '').toLowerCase().replace(/[^a-z]/g, '');
     const esParo = r.PARO_PLANTA === 'si';
-    const tags = `<span class="tag tag-${tipo}">${esc(r.TIPO_MANTENIMIENTO||'—')}</span>
+    const me = meNorm(r.ME);
+    const tags = `<span class="tag tag-${tipo}">${esc(r.TIPO_MANTENIMIENTO||'—')}</span>${me !== 'x' ? ` <span class="tag tag-me" title="${ME_TXT[me]}">${ME_CORTO[me]}</span>` : ''}
       ${r._pending ? '<span class="tag tag-local">SIN SUBIR</span>' : '<span class="tag tag-synced"><span data-icon="cloud"></span> <span data-icon="check"></span></span>'}
       ${otReportadaEnRevision(r) ? `<span class="tag tag-revision">${r.estado === 'validada' ? 'VALIDADA' : 'EN REVISIÓN'}</span>` : ''}
       ${esParo ? '<span class="tag tag-paro"><span data-icon="siren"></span> PARÓ</span>' : ''}
@@ -3361,10 +3411,13 @@ function renderAvisos() {
   renderAnuladasWrap();
   const cab = nMios ? '<div class="av-sec"><span data-icon="siren"></span> Paradas y fallas de producción</div>' : '';
   const orden = { pendiente: 0, en_atencion: 1 };
+  const reincAv = new Map(avisos.map(a => [a.id, reincDeAviso(a)])); // (v82) una vez por pintada
+  const efAv = a => fbCritEfectiva(critDeAviso(a), reincAv.get(a.id));
   const lista = [...avisos].sort((a, b) => (orden[a.estado] - orden[b.estado]) || ((b.maquinaParada ? 1 : 0) - (a.maquinaParada ? 1 : 0))
     || ({ alta: 0, media: 1, baja: 2 }[a.prioridad] ?? 1) - ({ alta: 0, media: 1, baja: 2 }[b.prioridad] ?? 1)
     // (28 oct 2026) Con la misma prioridad, primero los equipos críticos (A, luego B, C, sin evaluar).
-    || (critOrden(critDeAviso(a)) - critOrden(critDeAviso(b)))
+    // (v82) Cuenta la criticidad con reincidencia: un equipo que falló 2 veces en 30 días sube un nivel.
+    || (critOrden(efAv(a)) - critOrden(efAv(b))) || (reincAv.get(b.id).n - reincAv.get(a.id).n)
     || ((a.fechaReporte || '') + (a.horaParada || '')).localeCompare((b.fechaReporte || '') + (b.horaParada || '')));
   if (!lista.length) { wrap.innerHTML = cab + `<div class="empty" style="padding:${nMios ? '16px' : '40px'} 10px;"><span class="emoji" style="font-size:${nMios ? '28px' : '40px'};display:block;margin-bottom:10px;"><span data-icon="check-circle"></span></span><p style="color:var(--muted)">No hay paradas pendientes.</p></div>`; return; }
   const esSup = typeof userHasRole === 'function' && userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO', 'SUPERVISOR');
@@ -3390,7 +3443,7 @@ function renderAvisos() {
         : `<div style="font-size:12.5px;color:var(--muted);text-align:center;padding:8px;"><span data-icon="wrench"></span> Lo está atendiendo ${esc(r.asignadoA || 'otro técnico')}</div>`;
     const badgeDup = previo ? `<div class="av-dup"><span data-icon="alert"></span> Posible duplicado de ${esc(previo.folio || 'otro aviso abierto')}</div>` : '';
     return `<div class="av-card ${r.estado === 'pendiente' ? 'pendiente' : 'en_atencion'} ${r.maquinaParada ? 'parada' : ''}" data-aviso="${esc(r.id)}">
-      <div class="av-top"><div><div class="av-eq">${esc(eq.nombre || '—')} ${critBadge(critDeAviso(r))}</div><div class="av-meta"><span data-icon="pin"></span> ${esc(eq.localidad || '—')} · ${esc(r.folio || '')} · reportó ${esc(r.creadoPor || '—')}</div>${badgeDup}</div>
+      <div class="av-top"><div><div class="av-eq">${esc(eq.nombre || '—')} ${critBadge(critDeAviso(r))}${fbReincBadge(critDeAviso(r), reincAv.get(r.id))}</div><div class="av-meta"><span data-icon="pin"></span> ${esc(eq.localidad || '—')} · ${esc(r.folio || '')} · reportó ${esc(r.creadoPor || '—')}</div>${badgeDup}</div>
         <div class="av-timer ${min != null && min >= 30 ? 'tarde' : ''}">${r.maquinaParada ? '<span data-icon="stop"></span> parada' : '<span data-icon="alert"></span> falla'}<b>${avFmt(min)}</b></div></div>
       <div class="av-desc">${typeof traductor !== 'undefined' ? traductor.html(r, 'descripcionFalla', { col: 'ots' }) : esc(r.descripcionFalla || '')}</div>
       <div class="av-meta" style="margin-bottom:10px;">${r.prioridad ? 'Prioridad ' + esc(r.prioridad) + ' · ' : ''}${r.horaParada ? 'desde ' + esc(r.horaParada) : ''}${r.estado === 'en_atencion' ? ` · <b style="color:var(--color-primary-text)"><span data-icon="wrench"></span> ${mio ? 'Lo estás atendiendo' : 'Atendiendo: ' + esc(r.asignadoA || '—')}${r.horaLlegada ? ' desde ' + esc(r.horaLlegada) : ''}</b>` : ''}</div>
@@ -3519,6 +3572,12 @@ function critDeAviso(r) {
   const e = _equiposCanonicos.find(x => x.id === r.equipoId);
   return critDeEq(e || r.equipoId);
 }
+// (v82) Reincidencia del equipo del aviso, contada sobre las OTs de los últimos 30 días que ya están en memoria.
+function reincDeAviso(r) {
+  if (!r) return FB_REINC_VACIA;
+  const e = (r.equipoId && _equiposCanonicos.find(x => x.id === r.equipoId)) || { id: r.equipoId || '', nombre: r.equipoNombre || r.EQUIPO || '' };
+  return fbReincidencia(e, _docsRecientes);
+}
 const critSufijo = e => { const n = critDeEq(e); return n === 'A' ? ' · A · Crítico' : n === 'B' ? ' · B · Importante' : ''; };
 function renderEqCrit() {
   const el = document.getElementById('eq-crit');
@@ -3619,6 +3678,27 @@ function segTrasGuardar(seg, otId, folio) {
 }
 
 // ══════ STATS ══════
+// (6 dic 2026) Fallas (correctivos) por especialidad, con minutos de máquina parada y las 3 áreas con más fallas de cada una.
+function pintarMeResumen(data) {
+  const F = data.filter(r => r.TIPO_MANTENIMIENTO === 'Correctivo'), n = F.length;
+  document.getElementById('me-card').style.display = n ? 'block' : 'none';
+  if (!n) return;
+  document.getElementById('me-bars').innerHTML = ME_ORDEN.map(k => {
+    const l = F.filter(r => meNorm(r.ME) === k); if (!l.length) return '';
+    const paro = l.reduce((s, r) => s + (Number(r.TOTAL_MIN_MAQUINA) || 0), 0);
+    const areas = {}; l.forEach(r => { const a = r.LINEA_EQUIPO || '?'; areas[a] = (areas[a] || 0) + 1; });
+    const top = Object.entries(areas).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([a, c]) => esc(a) + ' ' + c).join(' · ');
+    return `<div class="bar-wrap" data-me="${k}" style="cursor:pointer">
+      <div class="bar-label"><span>${esc(ME_TXT[k])}</span><strong>${l.length} (${Math.round(l.length / n * 100)}%)</strong></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(l.length / n * 100).toFixed(1)}%"></div></div>
+      <div class="me-sub">${paro.toLocaleString('es-DO')} min de máquina parada · ${top}</div></div>`;
+  }).join('');
+}
+document.getElementById('me-bars').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-me]'); if (!b) return;
+  meFilHist = b.dataset.me; meSoloCorr = true;
+  goTo('historial', document.getElementById('nav-historial'));
+});
 function loadStats() {
   renderMiSemana();
   const data = allRecords.filter(enUbicRes); // (25 oct 2026, Etapa 3) "Toda la planta" con el filtro de ubicación
@@ -3627,6 +3707,7 @@ function loadStats() {
   document.getElementById('s-correctivo').textContent = data.filter(r=>r.TIPO_MANTENIMIENTO==='Correctivo').length;
   document.getElementById('s-preventivo').textContent = data.filter(r=>r.TIPO_MANTENIMIENTO==='Preventivo').length;
   document.getElementById('s-paro').textContent = data.filter(r=>r.PARO_PLANTA==='si').length;
+  pintarMeResumen(data);
 
   const byLinea = {};
   data.forEach(r => { const k = r.LINEA_EQUIPO||'?'; byLinea[k]=(byLinea[k]||0)+1; });
@@ -3676,8 +3757,8 @@ function csvEscape(v){
 function exportHistoryCSV(full) {
   const rows = full ? allRecords : ((window._historyCache && window._historyCache.length) ? window._historyCache : allRecords);
   if (!rows.length) { showToast('No hay registros para exportar', 'error'); return; }
-  const headers = ['OT','Fecha','Semana','Planta','Área/Línea','Línea','Tipo Máquina','Equipo','Pieza','Tipo Mantenimiento','M/E','Genera OT','Paro Planta','Técnicos','Hora Inicio','Hora Técnico','Hora Final','Min Máquina Parada','Min Técnico','Causa','Falla','Solución','Prioridad','Repuestos','Herramientas'];
-  const filas = rows.map(r => [r.Title, r.FECHA, r.SEMANA, r.PLANTA, r.LINEA_EQUIPO, r.LINEA, r.TIPO_MAQUINA, r.EQUIPO, r.PIEZA, r.TIPO_MANTENIMIENTO, r.ME, r.GENERA_OT, r.PARO_PLANTA, r.TECNICOS, r.H_INICIO, r.H_TECNICO, r.H_FINAL, r.TOTAL_MIN_MAQUINA, r.TOTAL_MIN_TECNICO, r.CAUSA_FALLA, r.DESCRIPCION_FALLA, r.DESCRIPCION_SOLUCION, r.PRIORIDAD,
+  const headers = ['OT','Fecha','Semana','Planta','Área/Línea','Línea','Tipo Máquina','Equipo','Pieza','Tipo Mantenimiento','Especialidad','Genera OT','Paro Planta','Técnicos','Hora Inicio','Hora Técnico','Hora Final','Min Máquina Parada','Min Técnico','Causa','Falla','Solución','Prioridad','Repuestos','Herramientas'];
+  const filas = rows.map(r => [r.Title, r.FECHA, r.SEMANA, r.PLANTA, r.LINEA_EQUIPO, r.LINEA, r.TIPO_MAQUINA, r.EQUIPO, r.PIEZA, r.TIPO_MANTENIMIENTO, espTxt(r.ME), r.GENERA_OT, r.PARO_PLANTA, r.TECNICOS, r.H_INICIO, r.H_TECNICO, r.H_FINAL, r.TOTAL_MIN_MAQUINA, r.TOTAL_MIN_TECNICO, r.CAUSA_FALLA, r.DESCRIPCION_FALLA, r.DESCRIPCION_SOLUCION, r.PRIORIDAD,
       (Array.isArray(r.REPUESTOS) ? r.REPUESTOS : []).map(i => `${i.cantidad} x ${i.descripcion}${i.codigo ? ' (' + i.codigo + ')' : ''}`).join('; '), // (7 oct 2026)
       (Array.isArray(r.HERRAMIENTAS) ? r.HERRAMIENTAS : []).map(h => h.nombre || h.codigo).join('; ')]);
   const suffix = (!full && document.getElementById('search-input').value.trim()) ? '_filtrado' : '';
@@ -3692,12 +3773,12 @@ function exportHistoryExcel() {
   if (!document.getElementById('screen-historial').classList.contains('active') || !window._historyFiltrada) renderHistory();
   const rows = window._historyFiltrada || [];
   if (!rows.length) { showToast('No hay registros para exportar', 'error'); return; }
-  const headers = ['OT','Fecha','Semana','Planta','Área/Línea','Línea','Tipo Máquina','Equipo','Pieza','Tipo Mantenimiento','M/E','Genera OT','Paro Planta','Técnicos','Hora Inicio','Hora Técnico','Hora Final','Min Máquina Parada','Min Técnico','Causa','Falla','Solución','Prioridad','Repuestos','Herramientas'];
+  const headers = ['OT','Fecha','Semana','Planta','Área/Línea','Línea','Tipo Máquina','Equipo','Pieza','Tipo Mantenimiento','Especialidad','Genera OT','Paro Planta','Técnicos','Hora Inicio','Hora Técnico','Hora Final','Min Máquina Parada','Min Técnico','Causa','Falla','Solución','Prioridad','Repuestos','Herramientas'];
   const filtro = ubicHist ? ubicHist.partes() : [];
   const q = document.getElementById('search-input').value.trim();
-  const hojas = [{ nombre: 'Bitácora', titulo: 'Bitácora · ' + (filtro.join(' · ') || 'todas las naves') + (q ? ' · búsqueda «' + q + '»' : '') + ' · ' + (_historialCompleto ? 'todo el historial' : 'últimos ' + diasCargados() + ' días') + ' · generado ' + fbHoy(),
+  const hojas = [{ nombre: 'Bitácora', titulo: 'Bitácora · ' + (filtro.join(' · ') || 'todas las naves') + (q ? ' · búsqueda «' + q + '»' : '') + (meFilHist ? ' · ' + ME_TXT[meFilHist] + (meSoloCorr ? ' (solo correctivos)' : '') : '') + ' · ' + (_historialCompleto ? 'todo el historial' : 'últimos ' + diasCargados() + ' días') + ' · generado ' + fbHoy(),
     columnas: headers.map(t => ({ t, w: /Falla|Solución|Repuestos/.test(t) ? 40 : 14 })),
-    filas: rows.map(r => [r.Title, r.FECHA, r.SEMANA, r.PLANTA, r.LINEA_EQUIPO, r.LINEA, r.TIPO_MAQUINA, r.EQUIPO, r.PIEZA, r.TIPO_MANTENIMIENTO, r.ME, r.GENERA_OT, r.PARO_PLANTA, r.TECNICOS, r.H_INICIO, r.H_TECNICO, r.H_FINAL, Number(r.TOTAL_MIN_MAQUINA) || 0, Number(r.TOTAL_MIN_TECNICO) || 0, r.CAUSA_FALLA, r.DESCRIPCION_FALLA, r.DESCRIPCION_SOLUCION, r.PRIORIDAD,
+    filas: rows.map(r => [r.Title, r.FECHA, r.SEMANA, r.PLANTA, r.LINEA_EQUIPO, r.LINEA, r.TIPO_MAQUINA, r.EQUIPO, r.PIEZA, r.TIPO_MANTENIMIENTO, espTxt(r.ME), r.GENERA_OT, r.PARO_PLANTA, r.TECNICOS, r.H_INICIO, r.H_TECNICO, r.H_FINAL, Number(r.TOTAL_MIN_MAQUINA) || 0, Number(r.TOTAL_MIN_TECNICO) || 0, r.CAUSA_FALLA, r.DESCRIPCION_FALLA, r.DESCRIPCION_SOLUCION, r.PRIORIDAD,
       (Array.isArray(r.REPUESTOS) ? r.REPUESTOS : []).map(i => `${i.cantidad} x ${i.descripcion}${i.codigo ? ' (' + i.codigo + ')' : ''}`).join('; '),
       (Array.isArray(r.HERRAMIENTAS) ? r.HERRAMIENTAS : []).map(h => h.nombre || h.codigo).join('; ')].map(v => v == null ? '' : v)) }];
   fbExportar({ nombre: fbNombreArchivo('bitacora', filtro, fbHoy().slice(0, 7)), hojas, aviso: m => showToast(m + ' (' + rows.length + ' OTs)') });

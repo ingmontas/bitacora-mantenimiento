@@ -325,6 +325,63 @@ function otsDelEquipo(e, ots) {
   const n = _normPub(e.nombre);
   return (ots || []).filter(o => o.FECHA && o.estado !== 'anulada' && !(['operador', 'qr', 'checklist'].includes(o.origen) && o.estado !== 'completada') && (_normPub(o.EQUIPO || o.TIPO_MAQUINA) === n || _normPub(o.LINEA_EQUIPO) === n || (o.equipoId && o.equipoId === e.id)));
 }
+// (v82) Criticidad por reincidencia. La criticidad A/B/C evaluada NO se toca:
+// si un equipo tiene FB_REINC.fallas correctivos o más en los últimos FB_REINC.dias
+// días, se le trata un nivel más arriba (C→B, B→A; A queda "A reincidente"; sin
+// evaluar → B) para darle más énfasis: marca en las listas, sus avisos primero en
+// la cola, RCA y aviso al Encargado. Vuelve sola a su nivel cuando deja de cumplir
+// la regla. No entra en ningún KPI ni en Incentivos. 0 lecturas: cuenta sobre las OTs
+// que cada pantalla ya tiene.
+const FB_REINC = { fallas: 2, dias: 30 };
+const FB_REINC_VACIA = Object.freeze({ n: 0, sube: false, fechas: [] });
+// Un correctivo hecho y vigente (mismas exclusiones que otsDelEquipo: anuladas y avisos sin completar).
+function fbEsCorrReinc(o) {
+  return !!o && String(o.TIPO_MANTENIMIENTO || '') === 'Correctivo' && o.tipoReporte !== 'proyecto' && !!o.FECHA
+    && o.estado !== 'anulada' && !(['operador', 'qr', 'checklist'].includes(o.origen) && o.estado !== 'completada');
+}
+const _fbDesdeReinc = hasta => { const d = fbParseFecha(hasta); if (!d) return ''; d.setDate(d.getDate() - (FB_REINC.dias - 1)); return fbFechaLocal(d); };
+// Correctivos del equipo en la ventana que termina en `hasta` (YYYY-MM-DD, hoy si no se da).
+function fbReincidencia(e, ots, hasta) {
+  if (!e || !(e.id || String(e.nombre || '').trim())) return FB_REINC_VACIA;
+  hasta = hasta || fbHoy();
+  const desde = _fbDesdeReinc(hasta); if (!desde) return FB_REINC_VACIA;
+  // Más estricto que otsDelEquipo: con equipoId, solo ese id (el nombre cuenta solo en OTs viejas sin
+  // equipoId); nunca por el nombre del área. Así dos equipos con el mismo nombre en naves distintas, o un
+  // área que se llama como el equipo (Chiller), no se suman: la reincidencia puede exigir un RCA.
+  const kn = fbEquipoKey(e.nombre || '');
+  const lista = (ots || []).filter(o => (e.id && o.equipoId) ? o.equipoId === e.id : (kn && fbEquipoKey(o.EQUIPO || o.equipoNombre || '') === kn));
+  const fechas = lista.filter(o => fbEsCorrReinc(o) && o.FECHA >= desde && o.FECHA <= hasta).map(o => o.FECHA).sort();
+  return { n: fechas.length, sube: fechas.length >= FB_REINC.fallas, fechas };
+}
+// Nivel con el que se trata al equipo: el evaluado, o uno más si reincide (sin evaluar → B).
+const FB_REINC_SUBE = { A: 'A', B: 'A', C: 'B', '': 'B' };
+function fbCritEfectiva(base, r) { return (r && r.sube) ? FB_REINC_SUBE[base || ''] || 'B' : (base || ''); }
+// "A reincidente" o "↑ B": cómo se nombra el nivel con el que se le trata.
+const fbReincNivelTxt = (base, r) => base === 'A' ? 'A reincidente' : '↑ ' + fbCritEfectiva(base, r);
+// Equipos que reinciden en una lista de OTs: [{ id, nombre, n }] de mayor a menor. Agrupa por
+// equipoId y, sin él, por nombre (fbEquipoKey). La lista de Hoy usa esto mismo.
+function fbReincPorEquipo(ots, hasta) {
+  hasta = hasta || fbHoy();
+  const desde = _fbDesdeReinc(hasta), g = new Map(), porNombre = new Map();
+  (ots || []).filter(o => fbEsCorrReinc(o) && o.FECHA >= desde && o.FECHA <= hasta).forEach(o => {
+    const kn = fbEquipoKey(o.EQUIPO || o.equipoNombre || '');
+    if (o.equipoId && kn) porNombre.set(kn, o.equipoId);
+  });
+  (ots || []).filter(o => fbEsCorrReinc(o) && o.FECHA >= desde && o.FECHA <= hasta).forEach(o => {
+    const kn = fbEquipoKey(o.EQUIPO || o.equipoNombre || '');
+    const id = o.equipoId || porNombre.get(kn) || '';
+    const k = id || (kn ? 'n:' + kn : ''); if (!k) return;
+    const x = g.get(k) || { id, nombre: o.EQUIPO || o.equipoNombre || '—', n: 0 };
+    x.n++; g.set(k, x);
+  });
+  return [...g.values()].filter(x => x.n >= FB_REINC.fallas).sort((a, b) => b.n - a.n || String(a.nombre).localeCompare(String(b.nombre)));
+}
+// Marca para poner junto a la criticidad: "↑ A · 3 fallas en 30 días" (vacío si no reincide).
+function fbReincBadge(base, r) {
+  if (!r || !r.sube) return '';
+  const t = fbReincNivelTxt(base, r) + ' · ' + r.n + ' fallas en ' + FB_REINC.dias + ' días';
+  return '<span class="fbc fbc-R" data-reinc="' + r.n + '" title="Falla seguido: se le da más énfasis. Su criticidad evaluada no cambia.">' + fbEsc(t) + '</span>';
+}
 // (5 oct 2026) Todas las OTs de UN equipo sin leer toda la colección /ots
 // (cuota gratis de Firebase: 50.000 lecturas al día). Hace 4 consultas
 // pequeñas y une el resultado por id:
@@ -408,6 +465,32 @@ function publicarHojaVida(e, ots) {
 // (incluido un reporte anónimo desde el QR) pasa por aquí antes de mostrarse.
 function fbEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"'`]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c]));
+}
+// (6 dic 2026) Especialidad de la falla: campo ME de la Bitácora. Códigos guardados:
+// 'm', 'e', 'm/e' (desde el inicio) y, desde la v82, 'n' (neumática), 'h' (hidráulica) y
+// 'el' (electrónica). Devuelve la clave m, e, me, n, h, el o x (sin clasificar).
+const FB_ESPECIALIDAD = {
+  orden: ['m', 'e', 'me', 'n', 'h', 'el', 'x'],
+  codigo: { m: 'm', e: 'e', me: 'm/e', n: 'n', h: 'h', el: 'el' }, // lo que guarda el formulario
+  txt: { m: 'Mecánica', e: 'Eléctrica', me: 'Electromecánica', n: 'Neumática', h: 'Hidráulica', el: 'Electrónica', x: 'Sin clasificar' },
+  corto: { m: 'M', e: 'E', me: 'M/E', n: 'NEU', h: 'HID', el: 'ELN', x: '' },
+};
+function fbEspecialidad(v) {
+  const s = String(v == null ? '' : v).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!s) return 'x';
+  // palabras completas (planillas importadas: "Mecánica", "Electrica", "Neumático"…)
+  if (/^electro\s*-?\s*mec/.test(s)) return 'me';
+  if (/^electron/.test(s)) return 'el';
+  if (/^neum/.test(s)) return 'n';
+  if (/^hidr/.test(s)) return 'h';
+  if (/^mec/.test(s)) return 'm';
+  if (/^elec/.test(s)) return 'e';
+  if (s === 'n' || s === 'neu') return 'n';
+  if (s === 'h' || s === 'hid') return 'h';
+  if (s === 'el' || s === 'eln') return 'el';
+  // códigos de la Bitácora: m, e, m/e (también e/m, me, em); cualquier otro texto = sin clasificar
+  const t = s.replace(/[\s/\-]/g, '');
+  return t === 'm' ? 'm' : t === 'e' ? 'e' : (t === 'me' || t === 'em') ? 'me' : 'x';
 }
 // Fecha local YYYY-MM-DD (NUNCA toISOString: eso es UTC y después de las
 // 8:00 pm en UTC-4 da la fecha de mañana).

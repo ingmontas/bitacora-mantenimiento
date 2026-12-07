@@ -57,6 +57,7 @@
       --accent: var(--color-accent); --green: var(--color-success); --red: var(--color-danger);
       --blue: var(--color-primary); --orange: var(--color-warn);
       --text: var(--color-text); --muted: var(--color-muted); --border: var(--color-border);
+      --c-mec: #2563B0; --c-ele: #C9810A; --c-em: #7C3AED; --c-neu: #0E7490; --c-hid: #15803D; --c-eln: #BE185D;
       --c-corr: #EF6B6B; --c-prev: #1BAF7A; --c-proy: #5B8DEF; --c-otro: #94A3B8; --c-pred: #0891B2;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -67,6 +68,16 @@
     #sp-status { font-size: 20px; cursor: pointer; }
     #content { padding: 14px 14px 40px; margin: 0 auto; max-width: 480px; }
     html.vt-shell #header { display: none; }
+    /* (6 dic 2026) especialidad de la falla */
+    .tag-me-m { background: color-mix(in srgb, var(--c-mec) 14%, transparent); color: var(--c-mec); }
+    .tag-me-e { background: color-mix(in srgb, var(--c-ele) 16%, transparent); color: var(--c-ele); }
+    .tag-me-me { background: color-mix(in srgb, var(--c-em) 14%, transparent); color: var(--c-em); }
+    .tag-me-n { background: color-mix(in srgb, var(--c-neu) 14%, transparent); color: var(--c-neu); }
+    .tag-me-h { background: color-mix(in srgb, var(--c-hid) 14%, transparent); color: var(--c-hid); }
+    .tag-me-el { background: color-mix(in srgb, var(--c-eln) 14%, transparent); color: var(--c-eln); }
+    .card h3.sub-h { margin-top: 16px; }
+    .e360-crit { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: flex-start; }
+    .reinc-nota { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
     /* ══ (v3) EQUIPO 360: estado ahora + acciones grandes ══ */
     .e360 { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow-1); }
     .e360-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -362,6 +373,9 @@
         <h3>Tipo de mantenimiento</h3>
         <div class="tipo-bar" id="tipoBar"></div>
         <div class="tipo-legend" id="tipoLegend"></div>
+        <h3 class="sub-h">Fallas por especialidad</h3>
+        <div class="tipo-bar" id="meBar"></div>
+        <div class="tipo-legend" id="meLegend"></div>
       </div>
       <div class="card">
         <h3>Piezas más intervenidas</h3>
@@ -376,6 +390,7 @@
     <div class="section-title" id="hv-historial">Historial</div>
     <div class="hist-tools">
       <div class="seg" id="segTipo"></div>
+      <div class="seg" id="segMe"></div>
       <select id="fTec" onchange="hvFiltro.tec=this.value; renderTodo()"></select>
       <input type="text" id="fBuscar" placeholder="Buscar en descripción, solución, pieza, OT..." oninput="hvFiltro.q=this.value; hvLimite=PAGINA; renderHistorial()"/>
     </div>
@@ -417,7 +432,9 @@ let currentOts = [];       // (5 oct 2026) OTs del equipo abierto (fbOtsDeEquipo
 let equipoActual = null;   // equipo actualmente mostrado en la hoja de vida
 let historialActual = [];  // OTs ya filtradas + ordenadas del equipo actual (sin filtros de la vista)
 let pendientesActual = []; // OTs abiertas (pendiente / planificada) del equipo actual
-const hvFiltro = { tipo: '', tec: '', q: '' };
+const hvFiltro = { tipo: '', tec: '', q: '', me: '' };
+// (6 dic 2026) Especialidad de la falla (campo ME): textos y normalización compartidos en firebase-init.js.
+const ME_COLOR = { m: 'var(--c-mec)', e: 'var(--c-ele)', me: 'var(--c-em)', n: 'var(--c-neu)', h: 'var(--c-hid)', el: 'var(--c-eln)', x: 'var(--c-otro)' };
 const PAGINA = 50;
 let hvLimite = PAGINA; // filas visibles del historial; "Mostrar más" suma otra página
 let chartMes = null;
@@ -650,7 +667,7 @@ function mostrarHojaDeVida(equipoOrId) {
   const cambio = !equipoActual || equipoActual.id !== e.id;
   equipoActual = e;
   currentEquipoId = e.id;
-  if (cambio) { hvFiltro.tipo = ''; hvFiltro.tec = ''; hvFiltro.q = ''; document.getElementById('fBuscar').value = ''; window.scrollTo(0, 0); }
+  if (cambio) { hvFiltro.tipo = ''; hvFiltro.tec = ''; hvFiltro.q = ''; hvFiltro.me = ''; document.getElementById('fBuscar').value = ''; window.scrollTo(0, 0); }
 
   const params = new URLSearchParams(location.search);
   if ((params.get('equipo') || params.get('id')) !== e.id || params.get('equipo')) history.replaceState(null, '', location.pathname + '?id=' + encodeURIComponent(e.id) + location.hash);
@@ -690,6 +707,7 @@ function mostrarHojaDeVida(equipoOrId) {
       paro: Number(o.TOTAL_MIN_MAQUINA) || 0,
       resp: (o.TIEMPO_RESPUESTA_MIN != null && o.TIEMPO_RESPUESTA_MIN !== '') ? Number(o.TIEMPO_RESPUESTA_MIN) : null,
       tipo: tipoNorm(o.TIPO_MANTENIMIENTO),
+      me: fbEspecialidad(o.ME),
       paroPlanta: ['si','sí'].includes((o.PARO_PLANTA || '').toLowerCase()),
       causa: o.CAUSA_FALLA || o.causaFalla || '',
       falla: o.DESCRIPCION_FALLA || '',
@@ -710,7 +728,7 @@ function mostrarHojaDeVida(equipoOrId) {
 // Antes renderMes iba de tercera y, si fallaba, el historial quedaba en blanco.
 function renderTodo() {
   hvLimite = PAGINA;
-  [renderE360, renderCrit, renderDocs, renderPermisos, renderRcaHv, renderTendHv, renderFacts, renderKpis, renderMes, renderTecnicos, renderTipos, renderPiezas, renderPendientes, renderFiltrosHist, renderHistorial]
+  [renderE360, renderCrit, renderDocs, renderPermisos, renderRcaHv, renderTendHv, renderFacts, renderKpis, renderMes, renderTecnicos, renderTipos, renderEspecialidad, renderPiezas, renderPendientes, renderFiltrosHist, renderHistorial]
     .forEach(fn => { try { fn(); } catch (err) { console.error('Hoja de vida — ' + fn.name + ':', err); } });
   try { renderE360(); } catch (err) { console.error('Equipo 360:', err); } // otra vez: tendencias y permisos ya en memoria
 }
@@ -771,7 +789,7 @@ function renderE360() {
   const crit = typeof fbCritNivel === 'function' ? fbCritNivel(e) : '';
   const tile = (k, ic, val, sub, cls, href, extra) => `<a class="e360-t ${cls || ''}" href="${href || '#'}" data-e360="${k}"${extra || ''}><b>${e3i(ic)}${esc(E3('e_' + k))}</b><div>${val}</div>${sub ? `<small>${sub}</small>` : ''}</a>`;
   const nP = pendientesActual.length;
-  box.innerHTML = `<div class="e360-h"><div><h2>${esc(e.nombre || '—')}</h2><div class="sub">${esc([e.localidad, e.linea, fbPlantaDeEquipo(e)].filter(Boolean).join(' · '))}</div></div>${typeof fbCritBadge === 'function' ? fbCritBadge(crit) : ''}</div>`
+  box.innerHTML = `<div class="e360-h"><div><h2>${esc(e.nombre || '—')}</h2><div class="sub">${esc([e.localidad, e.linea, fbPlantaDeEquipo(e)].filter(Boolean).join(' · '))}</div></div><div class="e360-crit">${typeof fbCritBadge === 'function' ? fbCritBadge(crit) : ''}${fbReincBadge(crit, fbReincidencia(e, otsDeEquipo(e)))}</div></div>`
     + st + `<div class="e360-acts">${acts}</div>`
     + `<div class="e360-grid">`
     + tile('ultimo', 'history', tUlt, sUlt, 'w', '#hv-historial')
@@ -807,6 +825,12 @@ function cargarElec(id) {
 function renderCrit() {
   const box = document.getElementById('critBox'); if (!box || !equipoActual) return;
   box.innerHTML = typeof fbCritDetalleHtml === 'function' ? fbCritDetalleHtml(equipoActual) : '';
+  // (v82) Reincidencia: la criticidad evaluada se queda; se explica por qué se le da más énfasis.
+  const ri = fbReincidencia(equipoActual, otsDeEquipo(equipoActual));
+  if (ri.sube) {
+    const base = typeof fbCritNivel === 'function' ? fbCritNivel(equipoActual) : '';
+    box.insertAdjacentHTML('beforeend', `<div class="reinc-nota">${fbReincBadge(base, ri)}<span>Falló ${ri.n} veces en los últimos ${FB_REINC.dias} días (${esc(ri.fechas.map(f => f.slice(8, 10) + '/' + f.slice(5, 7)).join(', '))}). Se le da un nivel más de criticidad hasta que pasen ${FB_REINC.dias} días con menos de ${FB_REINC.fallas} fallas. La criticidad evaluada no cambia.</span></div>`);
+  }
   const b = document.getElementById('btnCritEval');
   if (b) { b.style.display = (typeof fbCritPuedeEvaluar === 'function' && fbCritPuedeEvaluar()) ? '' : 'none'; b.textContent = fbCritNivel(equipoActual) ? 'Volver a evaluar' : 'Evaluar'; }
   const cx = document.getElementById('btnCapexEq'); // (29 oct 2026) CAPEX
@@ -1085,6 +1109,23 @@ document.getElementById('tipoLegend').addEventListener('click', ev => {
   renderTodo();
 });
 
+// Fallas (OTs correctivas) por especialidad. Tocar una fila filtra el historial.
+function renderEspecialidad() {
+  const F = historialActual.filter(r => r.tipo === 'Correctivo'), n = F.length;
+  const orden = FB_ESPECIALIDAD.orden.filter(k => F.some(r => r.me === k));
+  document.getElementById('meBar').innerHTML = orden.map(k => { const c = F.filter(r => r.me === k).length; return `<div style="width:${c / n * 100}%;background:${ME_COLOR[k]}" title="${esc(FB_ESPECIALIDAD.txt[k])}: ${c}"></div>`; }).join('');
+  document.getElementById('meLegend').innerHTML = n ? orden.map(k => {
+    const l = F.filter(r => r.me === k), paro = l.reduce((s, r) => s + r.paro, 0);
+    return `<div class="tipo-item ${hvFiltro.me === k ? 'sel' : ''}" data-me="${k}"><span class="sw" style="background:${ME_COLOR[k]}"></span>${esc(FB_ESPECIALIDAD.txt[k])}<span class="n"><b>${l.length}</b> (${Math.round(l.length / n * 100)}%) · ${paro.toLocaleString('es-DO')} min</span></div>`;
+  }).join('') : '<div class="empty" style="padding:20px">Sin fallas correctivas.</div>';
+}
+document.getElementById('meLegend').addEventListener('click', ev => {
+  const r = ev.target.closest('[data-me]'); if (!r) return;
+  const k = r.dataset.me, quitar = hvFiltro.me === k && hvFiltro.tipo === 'Correctivo';
+  hvFiltro.me = quitar ? '' : k; hvFiltro.tipo = quitar ? '' : 'Correctivo';
+  renderTodo();
+});
+
 function renderPiezas() {
   const map = {};
   historialActual.forEach(r => {
@@ -1118,29 +1159,40 @@ function renderFiltrosHist() {
   const sel = document.getElementById('fTec');
   sel.innerHTML = '<option value="">Todos los técnicos</option>' + tecs.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
   sel.value = tecs.includes(hvFiltro.tec) ? hvFiltro.tec : '';
+  const mes = FB_ESPECIALIDAD.orden.filter(k => historialActual.some(r => r.me === k));
+  document.getElementById('segMe').innerHTML = mes.length > 1 || hvFiltro.me ? ['', ...mes].map(k =>
+    `<button class="${hvFiltro.me === k ? 'on' : ''}" data-me="${k}">${esc(k ? FB_ESPECIALIDAD.txt[k] : 'Toda especialidad')}</button>`).join('') : '';
 }
 document.getElementById('segTipo').addEventListener('click', ev => {
   const b = ev.target.closest('[data-t]'); if (!b) return;
   hvFiltro.tipo = b.dataset.t; renderTodo();
 });
 
+document.getElementById('segMe').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-me]'); if (!b) return;
+  hvFiltro.me = b.dataset.me; renderTodo();
+});
+
 function historialFiltrado() {
   const q = normEq(hvFiltro.q);
   return historialActual.filter(r =>
     (!hvFiltro.tipo || r.tipo === hvFiltro.tipo) &&
+    (!hvFiltro.me || r.me === hvFiltro.me) &&
     (!hvFiltro.tec || (hvFiltro.tec === 'Sin técnico registrado' ? !r.tecnicos.length : r.tecnicos.includes(hvFiltro.tec))) &&
     (!q || normEq([r.folio, r.falla, r.solucion, r.pieza, r.equipo, r.causa, r.area].join(' ')).includes(q)));
 }
 
+// Etiqueta corta M / E / E/M junto al tipo (nada si no está clasificada).
+const meTag = r => r.me !== 'x' ? ` <span class="tag tag-me-${r.me}" title="${esc(FB_ESPECIALIDAD.txt[r.me])}">${FB_ESPECIALIDAD.corto[r.me]}</span>` : '';
 function renderHistorial() {
   const HF = historialFiltrado();
   const H = HF.slice(0, hvLimite);
   const total = historialActual.length;
-  const filtrado = hvFiltro.tipo || hvFiltro.tec || hvFiltro.q;
+  const filtrado = hvFiltro.tipo || hvFiltro.tec || hvFiltro.q || hvFiltro.me;
   document.getElementById('histCount').innerHTML = `<span>${HF.length === total ? `<b>${total}</b> OTs` : `<b>${HF.length}</b> de ${total} OTs`} · ${HF.reduce((s, r) => s + r.min, 0).toLocaleString('es-DO')} min de trabajo</span>`
     + (filtrado ? `<button class="linkbtn" id="limpiarHist">Quitar filtros <span data-icon="x"></span></button>` : '');
   const lb = document.getElementById('limpiarHist');
-  if (lb) lb.onclick = () => { hvFiltro.tipo = ''; hvFiltro.tec = ''; hvFiltro.q = ''; document.getElementById('fBuscar').value = ''; renderTodo(); };
+  if (lb) lb.onclick = () => { hvFiltro.tipo = ''; hvFiltro.tec = ''; hvFiltro.q = ''; hvFiltro.me = ''; document.getElementById('fBuscar').value = ''; renderTodo(); };
 
   const wrap = document.getElementById('historial');
   const body = document.getElementById('histBody');
@@ -1173,7 +1225,7 @@ function renderHistorial() {
     <td>${esc(eqTxt(r))}</td>
     <td>${esc(tecTxt(r))}</td>
     <td class="min-cell">${r.min}<div class="mtrack"><div class="mbar" style="width:${r.min / maxMin * 100}%"></div></div></td>
-    <td><span class="tag ${TIPO_TAG(r.tipo)}">${esc(r.tipo)}</span></td>
+    <td><span class="tag ${TIPO_TAG(r.tipo)}">${esc(r.tipo)}</span>${meTag(r)}</td>
     <td class="desc">${r.causa ? `<span class="muted">[${esc(r.causa)}]</span> ` : ''}${esc(r.falla) || '—'}</td>
     <td class="desc muted">${esc(r.solucion) || '—'}</td></tr>`).join('');
 
@@ -1181,7 +1233,7 @@ function renderHistorial() {
     <div class="item-row" style="cursor:default;border-left-color:${TIPO_COLOR[r.tipo] || 'var(--border)'}">
       <div class="item-header">
         <div class="item-title">${esc(r.folio)} · ${fmtFechaHV(r.fecha)}</div>
-        <span class="tag ${TIPO_TAG(r.tipo)}">${esc(r.tipo)}</span>
+        <span><span class="tag ${TIPO_TAG(r.tipo)}">${esc(r.tipo)}</span>${meTag(r)}</span>
       </div>
       <div class="item-sub">${r.area ? '<span data-icon="pin"></span> ' + esc(r.area) + ' · ' : ''}${r.equipo || r.pieza ? '<span data-icon="wrench"></span> ' + esc(eqTxt(r)) + ' · ' : ''}<span data-icon="user"></span> ${esc(tecTxt(r))} · <span data-icon="timer"></span> ${r.min} min${r.paro ? ' · paro ' + r.paro + ' min' : ''}</div>
       ${r.falla ? `<div class="item-sub"><strong style="color:var(--text)">Falla:</strong> ${r.causa ? '[' + esc(r.causa) + '] ' : ''}${esc(r.falla)}</div>` : ''}
@@ -1249,11 +1301,12 @@ async function libroHojaDeVida() {
       { header: 'Técnico', key: 'tecnico', width: 22 },
       { header: 'Tiempo de trabajo (min)', key: 'min', width: 14 },
       { header: 'Tipo', key: 'tipo', width: 12 },
+      { header: 'Especialidad', key: 'me', width: 16 },
       { header: 'Descripción', key: 'desc', width: 42 },
       { header: 'Solución', key: 'sol', width: 42 },
     ];
     DATA.forEach(r => {
-      const row = { folio: r.folio, area: r.area, equipo: [r.equipo, r.pieza].filter(Boolean).join(' · '), tecnico: r.tecnicos.join(', ') || 'Sin técnico registrado', min: r.min, tipo: r.tipo, desc: r.falla, sol: r.solucion };
+      const row = { folio: r.folio, area: r.area, equipo: [r.equipo, r.pieza].filter(Boolean).join(' · '), tecnico: r.tecnicos.join(', ') || 'Sin técnico registrado', min: r.min, tipo: r.tipo, me: r.me !== 'x' ? FB_ESPECIALIDAD.txt[r.me] : '', desc: r.falla, sol: r.solucion };
       row.fecha = fbParseFecha(r.fecha) || r.fecha || '';
       ws.addRow(row);
     });

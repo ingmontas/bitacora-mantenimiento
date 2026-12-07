@@ -131,6 +131,8 @@ let EQUIPOS = [], EQ = new Map(), CONT = new Map(), OTS = null, OTS_ERR = '', OT
 let VISTA = 'equipos', FCRIT = 'AB', EDITA = false, CONT_OK = false;
 
 const critDe = e => { const n = typeof fbCritNivel === 'function' ? fbCritNivel(e) : (e && e.criticidad); return ['A', 'B', 'C'].includes(n) ? n : 'N'; };
+// (v82) Marca de reincidencia (2 correctivos en 30 días) sobre las OTs ya leídas para Averías; la criticidad evaluada no cambia.
+const reincEq = e => OTS ? fbReincBadge(critDe(e) === 'N' ? '' : critDe(e), fbReincidencia(e, OTS)) : '';
 const critBadge = n => n === 'N' ? `<span class="ec-est na">${esc(tx('Sin evaluar'))}</span>` : (typeof fbCritBadge === 'function' ? fbCritBadge(n) : `<b>${esc(n)}</b>`);
 const critTxt = n => n === 'N' ? tx('Sin evaluar') : n;
 const ordenCrit = (a, b) => NIV.indexOf(critDe(a)) - NIV.indexOf(critDe(b)) || String(a.nombre).localeCompare(String(b.nombre), 'es', { numeric: true });
@@ -252,7 +254,7 @@ function vistaEquipos() {
   const l = EQUIPOS.filter(enFiltro).sort(ordenCrit);
   return `<h2>${esc(tx('1 · Equipos y su criticidad'))}<small>${esc(tx('La criticidad se evalúa en la ficha de cada equipo con las 5 preguntas (seguridad, producción, calidad, costo y frecuencia de falla).'))}</small></h2>` +
     tabla([['Equipo'], ['Planta'], ['Área'], ['Tipo de máquina'], ['Criticidad'], ['Puntos', 1]],
-      l.map(e => `<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${esc(e.planta || '—')}</td><td>${esc(e.localidad || '—')}</td><td>${esc(e.tipoMaquina || '—')}</td><td>${critBadge(critDe(e))}</td><td class="n">${esc((e.criticidadDetalle && e.criticidadDetalle.puntos) || '—')}</td></tr>`),
+      l.map(e => `<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${esc(e.planta || '—')}</td><td>${esc(e.localidad || '—')}</td><td>${esc(e.tipoMaquina || '—')}</td><td>${critBadge(critDe(e))}${reincEq(e)}</td><td class="n">${esc((e.criticidadDetalle && e.criticidadDetalle.puntos) || '—')}</td></tr>`),
       'No hay equipos con esta criticidad.') +
     `<p class="ec-note">${esc(tx('Toca un equipo para abrir su ficha y evaluar o cambiar la criticidad.'))}</p>`;
 }
@@ -260,14 +262,14 @@ function vistaPrev() {
   const l = EQUIPOS.filter(enFiltro).sort(ordenCrit);
   return `<h2>${esc(tx('2 · Mantenimiento preventivo'))}<small>${esc(tx('Checklist programado de cada equipo: cada cuánto, cuándo se hizo y cuándo toca.'))}</small></h2>` +
     tabla([['Equipo'], ['Criticidad'], ['Frecuencia'], ['Último'], ['Próximo'], ['Estado']],
-      l.map(e => { const p = prevDe(e); return `<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}</td><td>${esc(p.frec || '—')}</td><td>${fmtF(p.ult)}</td><td>${fmtF(p.prox)}</td><td>${prevEstado(p)}</td></tr>`; }),
+      l.map(e => { const p = prevDe(e); return `<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}${reincEq(e)}</td><td>${esc(p.frec || '—')}</td><td>${fmtF(p.ult)}</td><td>${fmtF(p.prox)}</td><td>${prevEstado(p)}</td></tr>`; }),
       'No hay equipos con esta criticidad.') +
     `<p class="ec-note">${esc(tx('La frecuencia se cambia en la ficha del equipo. Un checklist vencido se pone al día haciéndolo en planta.'))}</p>`;
 }
 function vistaRep() {
   const filas = [];
   EQUIPOS.filter(enFiltro).sort(ordenCrit).forEach(e => repsDe(e).forEach(r => { const s = repEstado(r);
-    filas.push(`<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}</td><td>${esc(r.r)}</td><td>${esc(r.m || '—')}</td><td class="n">${vacio(r.q) ? '—' : esc(r.q)}</td><td class="n">${vacio(r.min) ? '—' : esc(r.min)}</td><td class="n">${vacio(r.max) ? '—' : esc(r.max)}</td><td class="n">${!(+r.te > 0) ? '<span class="ec-est warn">' + esc(tx('Falta')) + '</span>' : esc(r.te) + ' d'}</td><td><span class="ec-est ${s.cls}">${esc(tx(s.t))}</span></td></tr>`); }));
+    filas.push(`<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}${reincEq(e)}</td><td>${esc(r.r)}</td><td>${esc(r.m || '—')}</td><td class="n">${vacio(r.q) ? '—' : esc(r.q)}</td><td class="n">${vacio(r.min) ? '—' : esc(r.min)}</td><td class="n">${vacio(r.max) ? '—' : esc(r.max)}</td><td class="n">${!(+r.te > 0) ? '<span class="ec-est warn">' + esc(tx('Falta')) + '</span>' : esc(r.te) + ' d'}</td><td><span class="ec-est ${s.cls}">${esc(tx(s.t))}</span></td></tr>`); }));
   const sinRep = EQUIPOS.filter(enFiltro).filter(e => !repsDe(e).length);
   return `<h2>${esc(tx('3 · Repuestos de los equipos críticos'))}<small>${esc(tx('Existencia, mínimo, máximo y tiempo de entrega. Se editan en Almacén.'))}</small></h2>` +
     tabla([['Equipo'], ['Criticidad'], ['Repuesto'], ['Modelo'], ['Existencia', 1], ['Mín.', 1], ['Máx.', 1], ['Entrega', 1], ['Estado']], filas, 'Los equipos de esta criticidad no tienen repuestos cargados.') +
@@ -280,7 +282,7 @@ function vistaAver() {
   const l = [...g.entries()].map(([id, a]) => ({ e: EQ.get(id), a })).sort(ordenAver);
   return `<h2>${esc(tx('4 · Historial de averías'))}<small>${esc(tx('Correctivos de los últimos {m} meses, de más a menos tiempo parado.').replace('{m}', MESES_AVER))}</small></h2>` +
     tabla([['Equipo'], ['Criticidad'], ['Fallas', 1], ['Horas parado', 1], ['Promedio por falla', 1], ['Última falla']],
-      l.map(({ e, a }) => `<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}</td><td class="n">${a.n}</td><td class="n">${num(a.min / 60, 1)}</td><td class="n">${a.n ? num(a.min / a.n / 60, 1) + ' h' : '—'}</td><td class="t">${fmtF(a.ult)} · ${esc(a.falla || '—')}</td></tr>`),
+      l.map(({ e, a }) => `<tr data-eq="${esc(e.id)}"><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}${reincEq(e)}</td><td class="n">${a.n}</td><td class="n">${num(a.min / 60, 1)}</td><td class="n">${a.n ? num(a.min / a.n / 60, 1) + ' h' : '—'}</td><td class="t">${fmtF(a.ult)} · ${esc(a.falla || '—')}</td></tr>`),
       'Sin correctivos en este período.') +
     (sinEq ? `<p class="ec-note">${esc(tx('{n} correctivo(s) no tienen el equipo, solo el área: no entran en esta tabla. Registra siempre el equipo en la OT.').replace('{n}', sinEq))}</p>` : '');
 }
@@ -289,7 +291,7 @@ function vistaRies() {
   return `<h2>${esc(tx('5 · Riesgos y plan de contingencia'))}<small>${esc(tx('Equipos A o B, o con 3 fallas o más, o más de 500 minutos parados en {m} meses.').replace('{m}', MESES_AVER))}</small></h2>` +
     (!CONT_OK ? `<div class="ec-vacio">${esc(tx('No se pudieron leer los planes de contingencia. Recarga la pantalla.'))}</div>` : '') +
     tabla([['Equipo'], ['Criticidad'], ['Fallas', 1], ['Horas parado', 1], ['¿Línea única?'], ['Alternativa si falla'], ['Plan de contingencia'], ['Responsable'], ['']],
-      l.map(({ e, a, c }) => `<tr><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}</td><td class="n">${OTS ? a.n : '…'}</td><td class="n">${OTS ? num(a.min / 60, 1) : '…'}</td><td>${!c ? est('warn', 'Sin revisar') : c.lineaUnica ? est('bad', 'Sí') : est('ok', 'No')}</td><td class="t">${esc((c && c.alternativa) || '—')}</td><td class="t">${esc((c && c.plan) || '—')}</td><td>${esc((c && c.responsable) || '—')}</td><td>${EDITA && CONT_OK ? `<button type="button" class="vt-btn sm ec-noprint" data-ed="${esc(e.id)}">${ic('pencil')}${esc(tx(c ? 'Editar' : 'Llenar'))}</button>` : ''}</td></tr>`),
+      l.map(({ e, a, c }) => `<tr><td>${esc(e.nombre)}</td><td>${critBadge(critDe(e))}${reincEq(e)}</td><td class="n">${OTS ? a.n : '…'}</td><td class="n">${OTS ? num(a.min / 60, 1) : '…'}</td><td>${!c ? est('warn', 'Sin revisar') : c.lineaUnica ? est('bad', 'Sí') : est('ok', 'No')}</td><td class="t">${esc((c && c.alternativa) || '—')}</td><td class="t">${esc((c && c.plan) || '—')}</td><td>${esc((c && c.responsable) || '—')}</td><td>${EDITA && CONT_OK ? `<button type="button" class="vt-btn sm ec-noprint" data-ed="${esc(e.id)}">${ic('pencil')}${esc(tx(c ? 'Editar' : 'Llenar'))}</button>` : ''}</td></tr>`),
       'No hay equipos en riesgo.') +
     `<p class="ec-note">${esc(tx('Línea única = si este equipo para, no hay otro que haga su trabajo y se detiene la producción. Llenan el Administrador y el Encargado.'))}</p>`;
 }

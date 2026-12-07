@@ -124,13 +124,21 @@
     const prev = buscarReincidencia(nuevo, otras, cfg.rcaDiasReincidencia);
     const paro = Math.max(0, Number(nuevo.TOTAL_MIN_MAQUINA) || 0);
     const crit = critDe(nuevo) === 'A' && paro > cfg.rcaParoMinA;
+    // (v82) Equipo que falla seguido (FB_REINC: 2 correctivos en 30 días, cualquier causa) → RCA.
+    // No toca la regla de Incentivos (misma causa en N días), que sigue igual.
+    let reEq = null;
+    if (typeof fbReincidencia === 'function' && fbParseFecha(nuevo.FECHA)) {
+      const r = fbReincidencia({ id: nuevo.equipoId || '', nombre: nuevo.EQUIPO || nuevo.equipoNombre || '' }, [nuevo].concat((otras || []).filter(p => p && p.id !== nuevo.id)), nuevo.FECHA);
+      if (r.sube) reEq = r;
+    }
     const partes = [];
     if (prev) {
       const n = diasEntre(prev.FECHA, nuevo.FECHA);
       partes.push(`Reincidencia: volvió a fallar por «${nuevo.CAUSA_FALLA || nuevo.causaFalla}» ${n ? n + (n === 1 ? ' día' : ' días') + ' después de' : 'el mismo día de'} ${prev.folio || prev.Title || prev.id}`);
     }
     if (crit) partes.push(`Equipo A · Crítico con ${paro} min de paro (más de ${cfg.rcaParoMinA})`);
-    out.requerido = !!(prev || crit); out.previa = prev; out.reincidencia = !!prev; out.critico = crit;
+    if (reEq && !prev) partes.push(`El equipo falla seguido: ${reEq.n} correctivos en ${FB_REINC.dias} días`);
+    out.requerido = !!(prev || crit || reEq); out.previa = prev; out.reincidencia = !!prev; out.critico = crit;
     out.motivo = partes.join(' · ').slice(0, 300);
     return out;
   }

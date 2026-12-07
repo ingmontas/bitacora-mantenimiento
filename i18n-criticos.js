@@ -45,4 +45,6 @@
   ['Cancelar', 'Cancel', 'İptal'], ['Guardar', 'Save', 'Kaydet'], ['Guardado', 'Saved', 'Kaydedildi'], ['Cerrar', 'Close', 'Kapat'], ['No se pudo guardar:', 'Could not save:', 'Kaydedilemedi:'],
   ['Firebase no dejó guardar: revisa tu rol o que las reglas nuevas estén publicadas.', 'Firebase did not allow saving: check your role or that the new rules are published.', 'Firebase kaydetmeye izin vermedi: rolünüzü veya yeni kuralların yayınlandığını kontrol edin.'],
   ['No se pudieron leer los equipos.', 'The assets could not be read.', 'Ekipmanlar okunamadı.'],
+  ['A reincidente · {n} fallas en {n2} días', 'A repeat offender · {n} failures in {n2} days', 'A tekrarlayan · {n2} günde {n} arıza'], ['↑ {x} · {n} fallas en {n2} días', '↑ {x} · {n} failures in {n2} days', '↑ {x} · {n2} günde {n} arıza'],
+  ['Falla seguido: se le da más énfasis. Su criticidad evaluada no cambia.', 'Fails often: it gets more attention. Its assessed criticality does not change.', 'Sık arızalanıyor: daha fazla önem verilir. Değerlendirilmiş kritikliği değişmez.'],
 ]]);
