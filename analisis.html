@@ -317,6 +317,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:40px;font-
     <button class="tab" data-tab="equipos" role="tab"><span data-icon="cog"></span><span data-i18n="shell.an_equipos">Equipos</span> <span class="cnt" id="tabRiskCnt" style="display:none;"></span><span class="cnt warn" id="tabTendCnt" style="display:none;"></span></button>
     <button class="tab" data-tab="confiabilidad" role="tab"><span data-icon="shield-check"></span><span data-i18n="shell.an_confiabilidad">Confiabilidad</span> <span class="cnt" id="tabRcaCnt" style="display:none;"></span></button>
     <button class="tab" data-tab="personas" role="tab"><span data-icon="users"></span><span data-i18n="shell.an_personas">Personas y naves</span></button>
+    <button class="tab" data-tab="ingenieria" role="tab"><span data-icon="star"></span><span data-i18n="shell.an_ingenieria">Ingeniería</span></button>
     <button class="tab tab-datos" data-tab="datos" role="tab"><span data-icon="download"></span><span data-i18n="shell.an_datos">Exportar / Datos</span></button>
   </nav>
 
@@ -427,7 +428,22 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:40px;font-
         <tbody id="predBody"></tbody></table>
         <div class="empty" id="predEmpty" style="display:none;">No hay equipos que coincidan con el filtro.</div></div>
     </div>
-    <div class="card">
+    <!-- (10 nov 2026) Códigos de falla ISO 14224: Pareto de correctivos por modo, causa, acción o pieza -->
+    <div class="card" style="margin-top:16px;">
+      <h2>Fallas por código (ISO 14224)</h2>
+      <div class="cardsub">Correctivos del período y filtros elegidos. De mayor a menor; el % acumulado muestra dónde está el 80 %.</div>
+      <div class="toolbar" id="codSel" role="group" aria-label="Agrupar por">
+        <button type="button" class="chip-btn on" data-cod="modo">Modo de falla</button><button type="button" class="chip-btn" data-cod="causa">Causa</button><button type="button" class="chip-btn" data-cod="accion">Acción</button><button type="button" class="chip-btn" data-cod="esp">Especialidad</button><button type="button" class="chip-btn" data-cod="pieza">Pieza</button><button type="button" class="chip-btn" data-cod="eqmodo">Equipo y modo</button>
+      </div>
+      <div id="codPareto"></div>
+    </div>
+  </section>
+
+  <!-- (v83) ═════════ INGENIERÍA ═════════ Lo avanzado (Weibull y mejora continua) sale de Equipos
+       para que esa pestaña quede para decidir. Mismos cálculos. -->
+  <section class="tabpanel" id="tab-ingenieria">
+    <h2 class="grp-h"><span data-icon="star"></span><span data-i18n="shell.an_s_ingenieria">Ingeniería de confiabilidad</span></h2>
+    <div class="card" style="margin-top:16px;">
       <h2>Oportunidades de mejora continua</h2>
       <div class="cardsub">Piezas que se repiten en varios correctivos del mismo equipo. Ciclo PDCA/Kaizen: Plan → Do → Check → Act.</div>
       <div id="kaizenList"></div>
@@ -439,15 +455,6 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:40px;font-
       <details class="que-sig"><summary>¿Qué significa?</summary><p>β (beta) dice cómo falla el equipo. Menos de 0.9: fallas tempranas, poco después de reparar o instalar; el preventivo por tiempo no ayuda, hay que revisar la calidad de la reparación, el montaje y los repuestos. Entre 0.9 y 1.2: fallas al azar; el preventivo por tiempo tampoco ayuda, sirve inspeccionar por condición y tener el repuesto a mano. Más de 1.2: desgaste; el preventivo por tiempo sí ayuda y el intervalo sugerido es el tiempo en que todavía no ha fallado el 90 % (vida B10). Con menos de 5 intervalos entre fallas el cálculo no es confiable.</p></details>
       <div class="toolbar"><label style="display:flex;align-items:center;gap:8px;font-size:13.5px;"><input type="checkbox" id="wbSolo" checked> Solo equipos con datos suficientes</label></div>
       <div id="wbTabla"></div>
-    </div>
-    <!-- (10 nov 2026) Códigos de falla ISO 14224: Pareto de correctivos por modo, causa, acción o pieza -->
-    <div class="card" style="margin-top:16px;">
-      <h2>Fallas por código (ISO 14224)</h2>
-      <div class="cardsub">Correctivos del período y filtros elegidos. De mayor a menor; el % acumulado muestra dónde está el 80 %.</div>
-      <div class="toolbar" id="codSel" role="group" aria-label="Agrupar por">
-        <button type="button" class="chip-btn on" data-cod="modo">Modo de falla</button><button type="button" class="chip-btn" data-cod="causa">Causa</button><button type="button" class="chip-btn" data-cod="accion">Acción</button><button type="button" class="chip-btn" data-cod="esp">Especialidad</button><button type="button" class="chip-btn" data-cod="pieza">Pieza</button><button type="button" class="chip-btn" data-cod="eqmodo">Equipo y modo</button>
-      </div>
-      <div id="codPareto"></div>
     </div>
   </section>
 
@@ -2335,7 +2342,7 @@ function vtGuardarTendSnap(D){
 }
 // (v3 etapa 3a) 4 grupos + Exportar/Datos. Las secciones de siempre (tab-<id>) se muestran por grupo;
 // los enlaces viejos abren su grupo y bajan a su sección. Cada sección sigue dibujándose solo cuando se ve.
-const GRUPOS_AN = { resumen:['resumen','mundial'], equipos:['equipos','areas','tend'], confiabilidad:['rca','seguridad'], personas:['tecnicos','naves'], datos:['datos'] };
+const GRUPOS_AN = { resumen:['resumen','mundial'], equipos:['equipos','areas','tend'], confiabilidad:['rca','seguridad'], personas:['tecnicos','naves'], ingenieria:['ingenieria'], datos:['datos'] }; // (v83) Ingeniería: Weibull y mejora continua (Clase mundial sigue en Resumen: alimenta el tablero de KPI)
 const ALIAS_AN = { tendencias:'tend', clase:'mundial', claseMundial:'mundial', exportar:'datos', causa:'rca', areas:'areas' };
 const SECCION_GRUPO_AN = {}; Object.entries(GRUPOS_AN).forEach(([g,l])=>l.forEach(x=>{ if (!SECCION_GRUPO_AN[x]) SECCION_GRUPO_AN[x]=g; }));
 let _mundVisto = false; // Clase mundial lee técnicos y ajustes (1 vez): solo cuando se ve, como antes

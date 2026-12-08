@@ -317,6 +317,7 @@
     .chips:empty { display: none; }
     /* (6 dic 2026) Especialidad de la falla (campo ME): filtro del historial y etiqueta */
     .esp-card { margin: 12px 0 4px; }
+    .box-sel.falta { outline: 2px solid var(--color-danger); outline-offset: 2px; } /* (v83) causa o modo sin elegir */
     .esp-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .esp-row .toggle-btn { min-height: 48px; padding: 0 4px; font-size: 13px; white-space: normal; line-height: 1.15; min-width: 0; }
     .esp-req { font-weight: 400; color: var(--muted); }
@@ -2343,7 +2344,7 @@ window.otcAlPintar = n => {
 function selectToggle(groupId, btn) {
   document.querySelectorAll('#' + groupId + ' .toggle-btn').forEach(b => b.classList.remove('sel'));
   btn.classList.add('sel');
-  if (groupId === 'tipo-mto-group') { renderSegForm(); if (btn.dataset.val !== 'Correctivo') document.querySelector('.esp-card').classList.remove('falta'); } // (28 oct 2026) LOTO según el tipo de trabajo
+  if (groupId === 'tipo-mto-group') { renderSegForm(); if (btn.dataset.val !== 'Correctivo') document.querySelectorAll('.esp-card.falta, .box-sel.falta').forEach(x => x.classList.remove('falta')); } // (28 oct 2026) LOTO según el tipo de trabajo
   if (groupId === 'me-group') btn.closest('.esp-card').classList.remove('falta');
 }
 function getToggle(groupId) {
@@ -2510,8 +2511,22 @@ async function submitForm() {
   // (v82) En una falla (correctivo) la especialidad es obligatoria y no viene marcada.
   // Al editar un registro viejo que no la tenía no se exige (se respeta lo que ya estaba).
   if (getToggle('tipo-mto-group') === 'Correctivo' && !getToggle('me-group') && !(_modoForm === 'editar' && window.editingRecord && !window.editingRecord.ME)) faltan.push('Especialidad');
+  // (v83) En una falla, el equipo sale del catálogo y la causa y el modo se eligen: sin eso no hay
+  // análisis confiable. Al editar un registro viejo solo se exige lo que ya tenía.
+  if (getToggle('tipo-mto-group') === 'Correctivo') {
+    const viejo = _modoForm === 'editar' && window.editingRecord ? window.editingRecord : null;
+    const exige = campo => !viejo || !!viejo[campo];
+    // Solo si el área elegida tiene equipos en el catálogo: en áreas sin catálogo (baños, techo,
+    // oficinas…) se sigue permitiendo escribir el equipo con "Otro".
+    const hayEnArea = !!linea && catalogoDeNave().some(e => e.localidad && equipoCoincide(e, { planta, area: linea, linea: '', tipo: '' }, true));
+    if (!eqInv && eqTexto && hayEnArea && exige('equipoId')) faltan.push('Equipo de la lista');
+    if (!document.getElementById('f-causa').value && exige('CAUSA_FALLA')) faltan.push('Causa');
+    if (!document.getElementById('f-modo').value && exige('MODO_FALLA')) faltan.push('Modo');
+  }
   if (faltan.length) {
     if (faltan.includes('Especialidad')) document.getElementById('me-group').closest('.esp-card').classList.add('falta');
+    if (faltan.includes('Causa')) document.getElementById('f-causa').closest('.box-sel').classList.add('falta');
+    if (faltan.includes('Modo')) document.getElementById('f-modo').closest('.box-sel').classList.add('falta');
     showToast('Completa: ' + faltan.join(', '), 'error'); return;
   }
   if (!fbParseFecha(fecha)) { showToast('Falta la Fecha', 'error'); return; }
@@ -2924,7 +2939,7 @@ function resetForm() {
   document.getElementById('f-hfinal').value = '';
   updateDuration();
   selectToggle('tipo-mto-group', document.querySelector('#tipo-mto-group [data-val="Correctivo"]'));
-  limpiarToggle('me-group'); document.querySelector('.esp-card').classList.remove('falta');
+  limpiarToggle('me-group'); document.querySelectorAll('.esp-card.falta, .box-sel.falta').forEach(x => x.classList.remove('falta'));
   selectToggle('ot-group', document.querySelector('#ot-group [data-val="no"]'));
   selectToggle('paro-group', document.querySelector('#paro-group [data-val="no"]'));
   selectToggle('prioridad-group', document.querySelector('#prioridad-group [data-val="media"]'));
@@ -2946,6 +2961,8 @@ function resetForm() {
 // ══════ HISTORY ══════
 // (6 dic 2026) Especialidad de la falla (campo ME): textos y normalización en firebase-init.js.
 const ME_TXT = FB_ESPECIALIDAD.txt, ME_CORTO = FB_ESPECIALIDAD.corto, ME_ORDEN = FB_ESPECIALIDAD.orden, meNorm = fbEspecialidad;
+// (v83) La marca roja de causa y modo se quita al elegir.
+['f-causa', 'f-modo'].forEach(id => document.getElementById(id).addEventListener('change', e => e.target.closest('.box-sel').classList.remove('falta')));
 const espTxt = v => { const k = meNorm(v); return k === 'x' ? '' : ME_TXT[k]; }; // texto para Excel y CSV
 let meFilHist = ''; // '' = todas
 let meSoloCorr = false; // al venir del Resumen: solo correctivos, igual que lo contado

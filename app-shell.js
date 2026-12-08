@@ -55,14 +55,14 @@
     { id: 'herramientas', href: 'herramientas.html', ic: 'hammer', k: 'p_herramientas', d: 'd_herramientas', g: 'g_almacen', roles: [ADM, ENC, SUP, TEC, ALM, RH] },
     { id: 'criticos', href: 'criticos.html', ic: 'shield', k: 'p_criticos', d: 'd_criticos', g: 'g_gestion', roles: [ADM, ENC, SUP], alias: ['equipos criticos', 'criticidad', 'contingencia', 'linea unica', 'repuestos criticos', 'critical assets', 'contingency'] }, // (v79) equipos críticos, preventivo y repuestos
     { id: 'analisis', href: 'analisis.html', ic: 'chart', k: 'p_analisis', d: 'd_analisis', g: 'g_gestion', roles: MANT },
-    { id: 'incentivos', href: 'incentivos.html', ic: 'coins', k: 'p_incentivos', d: 'd_incentivos', g: 'g_gestion', roles: [ADM] },
-    { id: 'rentabilidad', href: 'rentabilidad.html', ic: 'pie', k: 'p_rentabilidad', d: 'd_rentabilidad', g: 'g_gestion', roles: [ADM] },
-    { id: 'capex', href: 'capex.html', ic: 'briefcase', k: 'p_capex', d: 'd_capex', g: 'g_gestion', roles: [ADM, ENC] },
+    { id: 'incentivos', href: 'incentivos.html', ic: 'coins', k: 'p_incentivos', d: 'd_incentivos', g: 'g_gerencia', roles: [ADM] },
+    { id: 'rentabilidad', href: 'rentabilidad.html', ic: 'pie', k: 'p_rentabilidad', d: 'd_rentabilidad', g: 'g_gerencia', roles: [ADM] },
+    { id: 'capex', href: 'capex.html', ic: 'briefcase', k: 'p_capex', d: 'd_capex', g: 'g_gerencia', roles: [ADM, ENC] },
     { id: 'admin', href: 'admin.html', ic: 'users', k: 'p_admin', d: 'd_admin', g: 'g_admin', roles: [ADM] },
     { id: 'guia', href: 'guia.html', ic: 'book', k: 'p_guia', d: 'd_guia', g: 'g_ayuda', roles: TODOS },
     { id: 'todo', href: 'index.html#todo', ic: 'grid', k: 'p_todo', g: 'g_ayuda', roles: [ADM, ENC, SUP, TEC, ALM, RH] },
   ];
-  const GRUPOS = ['g_operacion', 'g_equipos', 'g_almacen', 'g_gestion', 'g_admin', 'g_ayuda'];
+  const GRUPOS = ['g_operacion', 'g_equipos', 'g_almacen', 'g_gestion', 'g_gerencia', 'g_admin', 'g_ayuda']; // (v83) Gerencia: incentivos, rentabilidad y CAPEX (costos), aparte del trabajo diario
   const paginasDelRol = () => PAGINAS.filter(p => tiene(p.roles));
   const ACCESO = {}; PAGINAS.forEach(p => { ACCESO[p.href.split('#')[0]] = ACCESO[p.href.split('#')[0]] || p.roles; });
   ACCESO['inventario.html'] = ACCESO['almacen.html']; // nombre viejo del módulo Almacén
