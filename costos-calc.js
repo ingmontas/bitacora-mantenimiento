@@ -232,6 +232,19 @@
         valor: it.c && comprar ? r2(comprar * it.c) : null };
     }).sort((a, b) => ORDEN_EST.indexOf(a.est) - ORDEN_EST.indexOf(b.est) || (b.valor || 0) - (a.valor || 0) || a.d.localeCompare(b.d));
   }
+  // Valor en almacén de cada máquina: stock × costo de cada producto unido a sus repuestos.
+  // Un producto que usan varias máquinas se reparte por partes iguales (así la suma de todas
+  // las máquinas da el valor real del almacén, sin contar dos veces).
+  function valorPorMaquina(reps, items, uniones) {
+    const porK = new Map(items.map(i => [i.k, i])), maqDe = new Map();
+    (reps || []).forEach(x => { const u = uniones.get(repKey(x)); if (!u || !porK.has(u.k)) return; if (!maqDe.has(u.k)) maqDe.set(u.k, new Set()); maqDe.get(u.k).add(x.eqId); });
+    const out = new Map();
+    maqDe.forEach((eqs, k) => {
+      const it = porK.get(k), v = it.c && it.f > 0 ? it.c * it.f / eqs.size : 0;
+      eqs.forEach(id => { const o = out.get(id) || { valor: 0, productos: 0, compartidos: 0 }; o.valor = r2(o.valor + v); o.productos++; if (eqs.size > 1) o.compartidos++; out.set(id, o); });
+    });
+    return out;
+  }
   function diferencias(items) {
     return (items || []).filter(x => x.s != null && x.f != null && x.s !== x.f)
       .map(x => ({ ...x, dif: r2(x.f - x.s), valorDif: x.c ? r2((x.f - x.s) * x.c) : null }))
@@ -294,7 +307,7 @@
     return { trabajos: trabajos.sort((a, b) => b.total - a.total), porEquipo: agrupar(t => t.equipo), porArea: agrupar(t => t.area), porTipo: agrupar(t => t.tipo), total: r2(trabajos.reduce((s, t) => s + t.total, 0)), sinCosto };
   }
 
-  const api = { completarCostos, normD, compacto, num, mesDeArchivo, leerReporte, candidatos: (rep, items) => candidatosCache(items)(rep), unir, repKey, consumoMensual, resumen, diferencias, totales, costoTrabajos };
+  const api = { valorPorMaquina, completarCostos, normD, compacto, num, mesDeArchivo, leerReporte, candidatos: (rep, items) => candidatosCache(items)(rep), unir, repKey, consumoMensual, resumen, diferencias, totales, costoTrabajos };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   raiz.VTCostos = api;
 })(typeof window !== 'undefined' ? window : globalThis);

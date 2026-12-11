@@ -94,7 +94,7 @@ button.cs-k { cursor: pointer; } button.cs-k[aria-pressed="true"] { outline: 2px
     <button type="button" data-s="uniones">Uniones</button>
     <button type="button" data-s="stock">Stock y compras</button>
     <button type="button" data-s="dif">Diferencias</button>
-    <button type="button" data-s="trabajos" id="navTrab">Costo de trabajos</button>
+    <button type="button" data-s="trabajos" id="navTrab">Por máquina</button>
   </nav>
   <div class="cs-kpis" id="kpis"></div>
 
@@ -150,11 +150,16 @@ button.cs-k { cursor: pointer; } button.cs-k[aria-pressed="true"] { outline: 2px
     <div class="cs-scroll"><table class="cs-t" id="tDif"></table></div>
   </section>
 
-  <!-- 5. COSTO DE TRABAJOS -->
+  <!-- 5. POR MÁQUINA: lo que hay en almacén y lo que se gastó -->
   <section id="s-trabajos" class="cs-card" hidden>
-    <h2>Costo de los repuestos de cada trabajo</h2>
-    <p class="cs-hint">Toma los repuestos que se anotaron en cada trabajo de la Bitácora (sin anulados ni avisos sin completar) y les pone el costo promedio del último reporte de almacén.</p>
-    <div class="cs-row" style="margin-top:0"><div><label for="tMes">Mes</label><input type="month" id="tMes"/></div><button type="button" class="vt-btn pri" id="tCalc">Calcular</button><button type="button" class="vt-btn" id="tXls" hidden><span data-icon="download"></span> Excel</button></div>
+    <h2>Por máquina</h2>
+    <p class="cs-hint">Valor en almacén = stock × costo promedio de los repuestos de la máquina (un repuesto que usan varias máquinas se reparte entre ellas). Gastado = repuestos anotados en los trabajos de la Bitácora del período (sin anulados ni avisos sin completar), al costo promedio del último reporte.</p>
+    <div class="cs-row" style="margin-top:0">
+      <div><label for="tDesde">Desde</label><input type="date" id="tDesde"/></div>
+      <div><label for="tHasta">Hasta</label><input type="date" id="tHasta"/></div>
+      <div class="cs-filtro" style="margin:0" id="tRapido"><button type="button" class="vt-btn cs-mini" data-r="mes">Este mes</button><button type="button" class="vt-btn cs-mini" data-r="3m">Últimos 3 meses</button><button type="button" class="vt-btn cs-mini" data-r="anio">Este año</button><button type="button" class="vt-btn cs-mini" data-r="todo">Todo</button></div>
+      <button type="button" class="vt-btn pri" id="tCalc">Calcular</button><button type="button" class="vt-btn" id="tXls" hidden><span data-icon="download"></span> Excel</button>
+    </div>
     <div id="tRes"></div>
   </section>
 </main>
@@ -210,7 +215,6 @@ function pintarKpis() {
 
 // ══ secciones ══
 function irSeccion(s) {
-  if (s === 'trabajos' && !PUEDE_OTS) s = 'subir';
   SEC = s;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.s === s));
   ['subir', 'uniones', 'stock', 'dif', 'trabajos'].forEach(x => { $('s-' + x).hidden = x !== s; });
@@ -222,6 +226,7 @@ function pintarSeccion() {
   else if (SEC === 'uniones') pintarUniones();
   else if (SEC === 'stock') pintarStock();
   else if (SEC === 'dif') pintarDif();
+  else if (SEC === 'trabajos' && ACT && !TRAB) calcTrabajos();
 }
 
 // ══ 1. subir ══
@@ -423,34 +428,74 @@ function xlsDif() {
     filas: C.diferencias(ACT.items).map(x => [x.d, x.s, x.f, x.dif, x.c, x.valorDif]) }] });
 }
 
-// ══ 5. costo de trabajos ══
+// ══ 5. por máquina: valor en almacén y gasto en repuestos por período ══
+function rangoRapido(r) {
+  const hoy = typeof fbHoy === 'function' ? fbHoy() : new Date().toISOString().slice(0, 10), d = new Date(hoy + 'T12:00:00');
+  const f = x => x.toISOString().slice(0, 10);
+  const desde = r === 'mes' ? hoy.slice(0, 8) + '01' : r === '3m' ? f(new Date(d.getFullYear(), d.getMonth() - 2, 1, 12)) : r === 'anio' ? hoy.slice(0, 4) + '-01-01' : '';
+  $('tDesde').value = desde; $('tHasta').value = r === 'todo' ? '' : hoy;
+  calcTrabajos();
+}
 async function calcTrabajos() {
   if (!ACT) { $('tRes').innerHTML = `<div class="cs-msg mal">${esc(tx('Primero sube un reporte.'))}</div>`; return; }
-  const mes = $('tMes').value; if (!mes) return;
-  const [y, m] = mes.split('-').map(Number), fin = new Date(y, m, 0).getDate();
+  const desde = $('tDesde').value || '2000-01-01', hasta = $('tHasta').value || '2100-12-31';
+  if (desde > hasta) { $('tRes').innerHTML = `<div class="cs-msg mal">${esc(tx('«Desde» no puede ser después de «Hasta».'))}</div>`; return; }
   $('tRes').innerHTML = `<div class="cs-hint" style="margin-top:10px">${esc(tx('Cargando…'))}</div>`;
   try {
-    const s = await db.collection('ots').where('FECHA', '>=', mes + '-01').where('FECHA', '<=', mes + '-' + String(fin).padStart(2, '0')).get();
-    const enNave = o => { if (typeof fbEquipoEnNave !== 'function') return true; const e = EQ.find(q => q.id === o.equipoId); return e ? fbEquipoEnNave(e) : !fbNavesFiltro || !fbNavesFiltro(); };
-    const ots = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(enNave);
+    let ots = [];
+    if (PUEDE_OTS) { // Almacén no lee /ots: ve solo el valor en almacén
+      const s = await db.collection('ots').where('FECHA', '>=', desde).where('FECHA', '<=', hasta).get();
+      const enNave = o => { if (typeof fbEquipoEnNave !== 'function') return true; const e = EQ.find(q => q.id === o.equipoId); return e ? fbEquipoEnNave(e) : !fbNavesFiltro(); };
+      ots = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(enNave);
+    }
     const area = o => { const e = EQ.find(q => q.id === o.equipoId); return (e && e.localidad) || o.LINEA_EQUIPO || ''; };
-    TRAB = { mes, ...C.costoTrabajos(ots, REPS, ACT.items, UNI, area) };
-    const tb = (t, L, c) => `<h2 style="margin-top:14px">${esc(tx(t))}</h2><div class="cs-scroll" style="max-height:340px"><table class="cs-t"><thead><tr><th>${esc(tx(c))}</th><th class="n">${esc(tx('Trabajos'))}</th><th class="n">${esc(tx('Costo de repuestos'))}</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.k)}</td><td class="n">${nf(x.n, 0)}</td><td class="n">${rd(x.total)}</td></tr>`).join('')}</tbody></table></div>`;
-    $('tRes').innerHTML = `<div class="cs-kpis" style="margin-top:12px">${tarjeta('', 'Trabajos con repuestos', nf(TRAB.trabajos.length, 0), esc(tx('de {n} trabajos del mes').replace('{n}', ots.length)))}${tarjeta('', 'Costo de repuestos', esc(rd(TRAB.total)), esc(tx('costo promedio de almacén')))}${tarjeta('bajo', 'Repuestos sin costo', nf(TRAB.sinCosto.length, 0), esc(tx('no se encontraron en el almacén')))}</div>`
-      + tb('Por máquina', TRAB.porEquipo, 'Máquina') + tb('Por área', TRAB.porArea, 'Área') + tb('Por tipo de mantenimiento', TRAB.porTipo, 'Tipo')
-      + `<h2 style="margin-top:14px">${esc(tx('Detalle'))}</h2><div class="cs-scroll" style="max-height:420px"><table class="cs-t"><thead><tr><th>${esc(tx('Fecha'))}</th><th>${esc(tx('Máquina'))}</th><th>${esc(tx('Repuesto'))}</th><th class="n">${esc(tx('Cant.'))}</th><th>${esc(tx('Producto en almacén'))}</th><th class="n">${esc(tx('Costo'))}</th><th class="n">${esc(tx('Subtotal'))}</th></tr></thead><tbody>`
-      + TRAB.trabajos.flatMap(t => t.lineas.map(l => `<tr><td>${esc(t.fecha)}<small>${esc(t.folio)}</small></td><td>${esc(t.equipo)}</td><td>${esc(l.desc)}<small>${esc(l.codigo)}</small></td><td class="n">${nf(l.cant)}</td><td>${esc(l.producto || '—')}<small>${esc(tx(l.como))}</small></td><td class="n">${rd(l.costo)}</td><td class="n">${rd(l.sub)}</td></tr>`)).join('') + '</tbody></table></div>';
+    const T = C.costoTrabajos(ots, REPS, ACT.items, UNI, area);
+    const val = C.valorPorMaquina(REPS, ACT.items, UNI);
+    // una fila por máquina: la que tiene valor en almacén o gasto en el período
+    const gasto = new Map(); T.trabajos.forEach(t => { const k = t.equipoId || ('n:' + t.equipo); const g = gasto.get(k) || { n: 0, total: 0, nombre: t.equipo }; g.n++; g.total += t.total; gasto.set(k, g); });
+    const ids = new Set([...val.keys(), ...gasto.keys()]);
+    const maq = [...ids].map(id => { const e = EQ.find(q => q.id === id), v = val.get(id) || {}, g = gasto.get(id) || {};
+      return { id, nombre: (e && e.nombre) || g.nombre || id.replace(/^n:/, ''), area: (e && e.localidad) || '', productos: v.productos || 0, compartidos: v.compartidos || 0, valor: v.valor || 0, n: g.n || 0, gastado: Math.round((g.total || 0) * 100) / 100 }; })
+      .sort((a, b) => b.gastado - a.gastado || b.valor - a.valor || a.nombre.localeCompare(b.nombre));
+    TRAB = { desde: $('tDesde').value, hasta: $('tHasta').value, maq, ...T };
+    const totVal = maq.reduce((s, m) => s + m.valor, 0);
+    const periodo = (TRAB.desde || tx('el inicio')) + ' → ' + (TRAB.hasta || tx('hoy'));
+    const tb = (t, L, c) => `<h2 style="margin-top:14px">${esc(tx(t))}</h2><div class="cs-scroll" style="max-height:340px"><table class="cs-t"><thead><tr><th>${esc(tx(c))}</th><th class="n">${esc(tx('Trabajos'))}</th><th class="n">${esc(tx('Gastado en repuestos'))}</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.k)}</td><td class="n">${nf(x.n, 0)}</td><td class="n">${rd(x.total)}</td></tr>`).join('')}</tbody></table></div>`;
+    $('tRes').innerHTML = `<div class="cs-kpis" style="margin-top:12px">${tarjeta('', 'Valor en almacén', esc(rd(totVal)), esc(tx('repuestos de {n} máquinas').replace('{n}', maq.filter(m => m.valor).length)))}`
+      + (PUEDE_OTS ? `${tarjeta('', 'Gastado en repuestos', esc(rd(T.total)), esc(periodo))}${tarjeta('', 'Trabajos con repuestos', nf(T.trabajos.length, 0), esc(tx('de {n} trabajos del período').replace('{n}', ots.length)))}${tarjeta('bajo', 'Repuestos sin costo', nf(T.sinCosto.length, 0), esc(tx('no se encontraron en el almacén')))}` : '') + '</div>'
+      + `<h2 style="margin-top:14px">${esc(tx('Por máquina'))}</h2><div class="cs-filtro" style="margin:6px 0"><input type="search" id="tQ" placeholder="${esc(tx('Buscar máquina o área'))}"/></div><div class="cs-scroll" style="max-height:460px"><table class="cs-t" id="tMaq"></table></div>`
+      + (PUEDE_OTS ? tb('Por área', T.porArea, 'Área') + tb('Por tipo de mantenimiento', T.porTipo, 'Tipo')
+      + `<h2 style="margin-top:14px">${esc(tx('Detalle'))}</h2><div class="cs-scroll" style="max-height:420px"><table class="cs-t" id="tDet"></table></div>` : '');
+    pintarMaq(); pintarDet('');
+    $('tQ').oninput = pintarMaq;
     $('tXls').hidden = false;
   } catch (e) { $('tRes').innerHTML = `<div class="cs-msg mal">${esc(tx('No se pudieron leer los trabajos: {e}').replace('{e}', e.message))}</div>`; }
+}
+function pintarMaq() {
+  const q = C.normD(($('tQ') || {}).value || ''), L = TRAB.maq.filter(m => !q || C.normD(m.nombre + ' ' + m.area).includes(q));
+  $('tMaq').innerHTML = `<thead><tr><th>${esc(tx('Máquina'))}</th><th>${esc(tx('Área'))}</th><th class="n">${esc(tx('Productos en almacén'))}</th><th class="n">${esc(tx('Valor en almacén'))}</th>${PUEDE_OTS ? `<th class="n">${esc(tx('Trabajos'))}</th><th class="n">${esc(tx('Gastado en repuestos'))}</th>` : ''}</tr></thead><tbody>`
+    + L.map(m => `<tr data-eq="${esc(m.id)}" style="cursor:pointer"><td><b>${esc(m.nombre)}</b></td><td>${esc(m.area || '—')}</td><td class="n">${nf(m.productos, 0)}${m.compartidos ? `<small>${esc(tx('{n} compartidos').replace('{n}', m.compartidos))}</small>` : ''}</td><td class="n">${m.valor ? rd(m.valor) : '—'}</td>${PUEDE_OTS ? `<td class="n">${m.n ? nf(m.n, 0) : '—'}</td><td class="n">${m.gastado ? rd(m.gastado) : '—'}</td>` : ''}</tr>`).join('')
+    + `<tr><td><b>${esc(tx('Total'))} · ${L.length}</b></td><td></td><td></td><td class="n"><b>${rd(L.reduce((s, m) => s + m.valor, 0))}</b></td>${PUEDE_OTS ? `<td class="n"><b>${nf(L.reduce((s, m) => s + m.n, 0), 0)}</b></td><td class="n"><b>${rd(L.reduce((s, m) => s + m.gastado, 0))}</b></td>` : ''}</tr></tbody>`;
+}
+// detalle de los trabajos (todas las máquinas o la que se tocó arriba)
+function pintarDet(eqId) {
+  if (!$('tDet')) return;
+  const T = TRAB.trabajos.filter(t => !eqId || (t.equipoId || ('n:' + t.equipo)) === eqId);
+  $('tDet').innerHTML = `<thead><tr><th>${esc(tx('Fecha'))}</th><th>${esc(tx('Máquina'))}</th><th>${esc(tx('Repuesto'))}</th><th class="n">${esc(tx('Cant.'))}</th><th>${esc(tx('Producto en almacén'))}</th><th class="n">${esc(tx('Costo'))}</th><th class="n">${esc(tx('Subtotal'))}</th></tr></thead><tbody>`
+    + T.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).flatMap(t => t.lineas.map(l => `<tr><td>${esc(t.fecha)}<small>${esc(t.folio)}</small></td><td>${esc(t.equipo)}</td><td>${esc(l.desc)}<small>${esc(l.codigo)}</small></td><td class="n">${nf(l.cant)}</td><td>${esc(l.producto || '—')}<small>${esc(tx(l.como))}</small></td><td class="n">${rd(l.costo)}</td><td class="n">${rd(l.sub)}</td></tr>`)).join('')
+    + (T.length ? '' : `<tr><td colspan="7" class="cs-hint">${esc(tx('Sin trabajos con repuestos en el período.'))}</td></tr>`) + '</tbody>';
 }
 function xlsTrabajos() {
   if (!TRAB) return;
   const cols = a => a.map(([t, w]) => ({ t: tx(t), w }));
-  fbExportar({ nombre: fbNombreArchivo('costo-de-trabajos', [], TRAB.mes), hojas: [
-    { nombre: 'Por máquina', titulo: tx('Costo de repuestos por máquina') + ' · ' + TRAB.mes, columnas: cols([['Máquina', 36], ['Trabajos', 10], ['Costo RD$', 14]]), filas: TRAB.porEquipo.map(x => [x.k, x.n, x.total]) },
-    { nombre: 'Por área', titulo: tx('Costo de repuestos por área') + ' · ' + TRAB.mes, columnas: cols([['Área', 30], ['Trabajos', 10], ['Costo RD$', 14]]), filas: TRAB.porArea.map(x => [x.k, x.n, x.total]) },
-    { nombre: 'Detalle', titulo: tx('Repuestos de cada trabajo') + ' · ' + TRAB.mes, columnas: cols([['Fecha', 11], ['Folio', 12], ['Máquina', 30], ['Tipo', 14], ['Repuesto', 34], ['Código', 16], ['Cant.', 8], ['Producto en almacén', 40], ['Costo prom. RD$', 14], ['Subtotal RD$', 14]]),
-      filas: TRAB.trabajos.flatMap(t => t.lineas.map(l => [t.fecha, t.folio, t.equipo, t.tipo, l.desc, l.codigo, l.cant, l.producto, l.costo, l.sub])) }] });
+  const per = (TRAB.desde || 'inicio') + '_' + (TRAB.hasta || 'hoy');
+  const hojas = [{ nombre: 'Por máquina', titulo: tx('Por máquina') + ' · ' + per.replace('_', ' → '), columnas: cols([['Máquina', 36], ['Área', 18], ['Productos en almacén', 12], ['Valor en almacén RD$', 16]].concat(PUEDE_OTS ? [['Trabajos', 10], ['Gastado en repuestos RD$', 18]] : [])),
+    filas: TRAB.maq.map(m => [m.nombre, m.area, m.productos, m.valor].concat(PUEDE_OTS ? [m.n, m.gastado] : [])) }];
+  if (PUEDE_OTS) hojas.push(
+    { nombre: 'Por área', titulo: tx('Costo de repuestos por área'), columnas: cols([['Área', 30], ['Trabajos', 10], ['Costo RD$', 14]]), filas: TRAB.porArea.map(x => [x.k, x.n, x.total]) },
+    { nombre: 'Detalle', titulo: tx('Repuestos de cada trabajo'), columnas: cols([['Fecha', 11], ['Folio', 12], ['Máquina', 30], ['Tipo', 14], ['Repuesto', 34], ['Código', 16], ['Cant.', 8], ['Producto en almacén', 40], ['Costo prom. RD$', 14], ['Subtotal RD$', 14]]),
+      filas: TRAB.trabajos.flatMap(t => t.lineas.map(l => [t.fecha, t.folio, t.equipo, t.tipo, l.desc, l.codigo, l.cant, l.producto, l.costo, l.sub])) });
+  fbExportar({ nombre: fbNombreArchivo('por-maquina', [], per), hojas });
 }
 
 const txAviso = a => tx(a.t).replace('{n}', nf(a.n, 0)); // avisos de la lectura: { t: '{n} productos…', n }
@@ -476,13 +521,14 @@ $('aplicar').onclick = aplicar;
 $('sFil').onchange = pintarStock; let _sT = 0; $('sQ').oninput = () => { clearTimeout(_sT); _sT = setTimeout(pintarStock, 200); };
 $('sXls').onclick = xlsStock; $('dXls').onclick = xlsDif;
 $('tCalc').onclick = calcTrabajos; $('tXls').onclick = xlsTrabajos;
+$('tRapido').onclick = ev => { const b = ev.target.closest('[data-r]'); if (b) rangoRapido(b.dataset.r); };
+$('tRes').addEventListener('click', ev => { const tr = ev.target.closest('#tMaq tr[data-eq]'); if (!tr) return; document.querySelectorAll('#tMaq tr').forEach(x => { x.style.background = x === tr ? 'var(--color-primary-soft)' : ''; }); pintarDet(tr.dataset.eq); if ($('tDet')) $('tDet').closest('.cs-scroll').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
 window.addEventListener('idioma-cambiado', () => { pintarKpis(); pintarSeccion(); });
 
 window.fbReady.then(async () => {
   PUEDE_OTS = typeof userHasRole === 'function' && userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO');
-  $('navTrab').hidden = !PUEDE_OTS;
   const hoy = typeof fbHoy === 'function' ? fbHoy() : new Date().toISOString().slice(0, 10);
-  $('tMes').value = hoy.slice(0, 7);
+  $('tDesde').value = hoy.slice(0, 8) + '01'; $('tHasta').value = hoy;
   const h = location.hash.slice(1); if (['subir', 'uniones', 'stock', 'dif', 'trabajos'].includes(h)) irSeccion(h);
   try { await Promise.all([cargarReportes(), cargarDecisiones()]); }
   catch (e) { msg('msgSubir', 'mal', tx('No se pudieron leer los reportes: {e}').replace('{e}', e.message)); }
