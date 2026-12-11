@@ -169,12 +169,13 @@ const COLECCIONES = ['usuarios', 'config', 'plantas', 'areas', 'lineas', 'equipo
   'herramientas', 'herramientas_asignadas', 'herramientas_arqueos', 'herramientas_movimientos',
   'incentivos_config', 'incentivos_semanas', 'costos_config', 'costos_repuestos',
   'repuestos', 'planes_preventivos', 'solicitudes_compra', 'proveedores',
-  'permisos_trabajo']; // (28 oct 2026) permisos de trabajo / LOTO
+  'permisos_trabajo', // (28 oct 2026) permisos de trabajo / LOTO
+  'almacen_reportes', 'almacen_uniones']; // (v84) conteo de finanzas y uniones
 const COL_FOTOS = 'fotos_repuestos';
 const PAGINA = 500;
 // Tamaño típico de un documento (bytes) para estimar el espacio cuando aún
 // no hay un respaldo del que sacar el tamaño real.
-const TIPICO = { ots: 2000, equipos: 4000, equipos_publico: 9000, checklists: 2500, herramientas_arqueos: 2000, fotos_repuestos: 120000, incentivos_semanas: 6000, incentivos_config: 3000, costos_config: 3000 };
+const TIPICO = { ots: 2000, equipos: 4000, equipos_publico: 9000, checklists: 2500, herramientas_arqueos: 2000, fotos_repuestos: 120000, incentivos_semanas: 6000, incentivos_config: 3000, costos_config: 3000, almacen_reportes: 150000, almacen_uniones: 300 };
 const tipico = c => TIPICO[c] || 700;
 const GIB = 1073741824;
 // (v77) El proyecto de la empresa en uso (firebase-config.js), no uno fijo.

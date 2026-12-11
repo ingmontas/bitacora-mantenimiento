@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="color-scheme" content="light dark"/>
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#0B2545"/>
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B131C"/>
+<link rel="manifest" href="manifest.json"/>
+<link rel="apple-touch-icon" href="icon-192.png"/>
+<title>Almacén y costos — Mantenimiento 2026</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="firebase-init.js"></script>
+<script src="icons.js"></script>
+<script src="i18n.js"></script>
+<script src="i18n-common.js"></script>
+<script src="i18n-shell.js"></script>
+<script src="i18n-costos.js"></script>
+<script src="filtros.js"></script>
+<script src="repuestos-calc.js"></script>
+<script src="costos-calc.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="tema.css"/>
+<style>
+/* ═════════════════════════════════════════════════════════════════
+   ALMACÉN Y COSTOS — (dic 2026, v84)
+   Cada mes se sube el conteo de almacén que manda finanzas (Excel). La app
+   lo guarda en /almacen_reportes/{AAAA-MM}, lo une con los repuestos de cada
+   máquina y calcula estado, consumo, compra y costo de los trabajos.
+   Ven esta pantalla: Administrador, Encargado y Almacén (los técnicos no ven
+   costos). "Costo de trabajos" lee /ots: solo Administrador y Encargado.
+   A /equipos solo se le agregan almQ/almF (cantidad y mes, sin costo).
+   ═════════════════════════════════════════════════════════════════ */
+#cs [hidden] { display: none !important; }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+#cs { max-width: 1400px; margin: 0 auto; padding: 14px 14px 110px; display: grid; gap: 12px; }
+#cs > * { min-width: 0; }
+.cs-top h1 { font-size: 20px; margin: 0; } .cs-top p { margin: 2px 0 0; color: var(--color-muted); font-size: 13.5px; }
+.cs-nav { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.cs-nav button { flex: 0 0 auto; min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: 600 13px var(--font-sans); cursor: pointer; }
+.cs-nav button.active { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.cs-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 14px; min-width: 0; }
+.cs-card h2 { font-size: 15px; margin: 0 0 8px; }
+.cs-hint { font-size: 12.5px; color: var(--color-muted); }
+.cs-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.cs-k { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 12px; text-align: left; font: inherit; color: inherit; }
+button.cs-k { cursor: pointer; } button.cs-k[aria-pressed="true"] { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.cs-k .l { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--color-muted); }
+.cs-k .v { font: 700 24px var(--font-mono); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.cs-k .s { font-size: 12px; color: var(--color-muted); }
+.cs-k .v.din { font-size: 18px; overflow-wrap: anywhere; } /* montos en RD$ */
+.cs-k.sin .v { color: var(--color-danger-text); } .cs-k.bajo .v { color: var(--color-warn-text); } .cs-k.ok .v { color: var(--color-success-text); }
+.cs-drop { border: 2px dashed var(--color-border-strong); border-radius: var(--radius); padding: 22px; text-align: center; cursor: pointer; }
+.cs-drop.over { background: var(--color-primary-soft); }
+.cs-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 12px; }
+.cs-row label { display: block; font-size: 12px; font-weight: 600; color: var(--color-muted); margin-bottom: 4px; }
+.cs-row input, .cs-row select { min-height: 44px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-input-bg, var(--color-surface)); color: var(--color-text); font: 15px var(--font-sans); }
+.cs-avisos { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--color-warn-text); }
+.cs-scroll { overflow: auto; max-height: 620px; border: 1px solid var(--color-border); border-radius: 10px; }
+.cs-t { border-collapse: collapse; width: 100%; font-size: 13px; }
+.cs-t th { position: sticky; top: 0; z-index: 1; background: var(--color-surface-2, var(--color-surface)); text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--color-muted); padding: 8px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.cs-t td { padding: 7px 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.cs-t .n { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cs-t small { display: block; color: var(--color-muted); font-size: 11.5px; }
+.cs-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.cs-pill.sin { background: var(--color-danger-soft); color: var(--color-danger-text); }
+.cs-pill.bajo, .cs-pill.dud { background: var(--color-warn-soft); color: var(--color-warn-text); }
+.cs-pill.ok, .cs-pill.seg { background: var(--color-success-soft); color: var(--color-success-text); }
+.cs-pill.nomin, .cs-pill.nodata { background: var(--color-primary-soft); color: var(--color-text); }
+.cs-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.cs-filtro { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.cs-filtro input, .cs-filtro select { min-height: 40px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-input-bg, var(--color-surface)); color: var(--color-text); font: 14px var(--font-sans); }
+.cs-filtro input { flex: 1 1 220px; }
+.cs-mini { min-height: 32px; padding: 0 10px; font-size: 12.5px; }
+.cs-msg { padding: 10px 12px; border-radius: 10px; font-size: 13.5px; margin-top: 10px; }
+.cs-msg.ok { background: var(--color-success-soft); color: var(--color-success-text); }
+.cs-msg.mal { background: var(--color-danger-soft); color: var(--color-danger-text); }
+.cs-msg.info { background: var(--color-primary-soft); }
+.cs-list { max-height: 260px; overflow: auto; border: 1px solid var(--color-border); border-radius: 10px; margin-top: 8px; }
+.cs-list button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--color-border); background: none; color: inherit; font: 13px var(--font-sans); cursor: pointer; }
+.cs-list button:hover { background: var(--color-primary-soft); }
+@media (max-width: 700px) { .cs-k .v { font-size: 20px; } }
+</style>
+</head>
+<body>
+<main id="cs">
+  <div class="cs-top"><h1>Almacén y costos</h1><p>Sube el conteo de almacén que manda finanzas cada mes. La app lo une con los repuestos de cada máquina y calcula qué hay, qué comprar y cuánto cuestan los trabajos.</p></div>
+  <nav class="cs-nav" id="nav" role="tablist" aria-label="Secciones">
+    <button type="button" data-s="subir" class="active">Subir reporte</button>
+    <button type="button" data-s="uniones">Uniones</button>
+    <button type="button" data-s="stock">Stock y compras</button>
+    <button type="button" data-s="dif">Diferencias</button>
+    <button type="button" data-s="trabajos" id="navTrab">Costo de trabajos</button>
+  </nav>
+  <div class="cs-kpis" id="kpis"></div>
+
+  <!-- 1. SUBIR -->
+  <section id="s-subir" class="cs-card">
+    <h2>Subir el reporte del mes</h2>
+    <div class="cs-drop" id="drop" tabindex="0" role="button"><b>Toca para elegir el Excel</b><div class="cs-hint">Spare_Parts_AAAAMM.xlsx o el conteo de almacén. Columnas: DESCRIPTION, PHYSICAL QTY o CANTIDAD, SYSTEM QTY, AVG COST.</div></div>
+    <input type="file" id="archivo" accept=".xlsx,.xls,.csv" hidden/>
+    <div id="vista" hidden>
+      <div class="cs-row">
+        <div><label for="mes">Mes del conteo</label><input type="month" id="mes"/></div>
+        <div class="cs-hint" id="vistaRes"></div>
+      </div>
+      <ul class="cs-avisos" id="avisos"></ul>
+      <div class="cs-scroll" style="max-height:260px;margin-top:10px"><table class="cs-t" id="tVista"></table></div>
+      <div class="cs-acts"><button type="button" class="vt-btn" id="cancelar">Cancelar</button><button type="button" class="vt-btn pri" id="guardar"><span data-icon="save"></span>Guardar reporte</button></div>
+    </div>
+    <div id="msgSubir"></div>
+    <h2 style="margin-top:16px">Reportes guardados</h2>
+    <div id="historial" class="cs-hint">Cargando…</div>
+  </section>
+
+  <!-- 2. UNIONES -->
+  <section id="s-uniones" class="cs-card" hidden>
+    <h2>Repuestos de la app ↔ productos del almacén</h2>
+    <p class="cs-hint">El reporte no trae código: la app busca el código de cada repuesto dentro de la descripción del almacén. Las uniones dudosas se confirman una vez y la app las recuerda los meses siguientes.</p>
+    <div class="cs-filtro"><select id="uFil"><option value="dud">Para confirmar</option><option value="seg">Seguras</option><option value="sin">Sin unir</option><option value="todas">Todas</option></select><input type="search" id="uQ" placeholder="Buscar repuesto, código o máquina"/></div>
+    <div class="cs-scroll"><table class="cs-t" id="tUni"></table></div>
+    <div class="cs-hint" id="uN" style="margin-top:6px"></div>
+    <div class="cs-card" style="margin-top:12px">
+      <h2>Pasar el stock a la app</h2>
+      <p class="cs-hint">Cada repuesto unido muestra «finanzas: N» en Repuestos por máquina (sin costo, así lo ven los técnicos). No se cambia la cantidad «En almacén» que ya tiene la app. Antes de escribir, la app descarga un respaldo.</p>
+      <label style="display:flex;gap:8px;align-items:center;margin:8px 0 10px;font-size:13.5px"><input type="checkbox" id="conDudosas"/> <span>Pasar también las uniones sin confirmar</span></label>
+      <button type="button" class="vt-btn pri" id="aplicar"><span data-icon="upload"></span>Pasar stock a la app</button>
+      <div id="msgAplicar"></div>
+    </div>
+  </section>
+
+  <!-- 3. STOCK Y COMPRAS -->
+  <section id="s-stock" class="cs-card" hidden>
+    <h2>Stock y compras</h2>
+    <p class="cs-hint">Un producto que sirve a varias máquinas sale una vez. Mínimo = el mayor mínimo de sus repuestos, o consumo diario × días de entrega × 1.5 si es más. Máximo = el mayor máximo de sus repuestos, o 2 × mínimo si no tiene. Consumo = lo que bajó el sistema de un reporte al siguiente (los meses que subió, por compra, no cuentan).</p>
+    <div class="cs-filtro"><select id="sFil"><option value="comprar">Para comprar</option><option value="sin">Agotados</option><option value="bajo">Bajo mínimo</option><option value="nomin">Sin mínimo</option><option value="todos">Todos</option></select><input type="search" id="sQ" placeholder="Buscar producto o máquina"/><button type="button" class="vt-btn" id="sXls"><span data-icon="download"></span> Excel</button></div>
+    <div class="cs-scroll"><table class="cs-t" id="tStock"></table></div>
+    <div class="cs-hint" id="sN" style="margin-top:6px"></div>
+  </section>
+
+  <!-- 4. DIFERENCIAS -->
+  <section id="s-dif" class="cs-card" hidden>
+    <h2>Diferencias sistema vs físico</h2>
+    <p class="cs-hint">Lo que finanzas contó distinto a lo que dice el sistema en el reporte del mes.</p>
+    <div class="cs-filtro"><button type="button" class="vt-btn" id="dXls"><span data-icon="download"></span> Excel</button></div>
+    <div class="cs-scroll"><table class="cs-t" id="tDif"></table></div>
+  </section>
+
+  <!-- 5. COSTO DE TRABAJOS -->
+  <section id="s-trabajos" class="cs-card" hidden>
+    <h2>Costo de los repuestos de cada trabajo</h2>
+    <p class="cs-hint">Toma los repuestos que se anotaron en cada trabajo de la Bitácora (sin anulados ni avisos sin completar) y les pone el costo promedio del último reporte de almacén.</p>
+    <div class="cs-row" style="margin-top:0"><div><label for="tMes">Mes</label><input type="month" id="tMes"/></div><button type="button" class="vt-btn pri" id="tCalc">Calcular</button><button type="button" class="vt-btn" id="tXls" hidden><span data-icon="download"></span> Excel</button></div>
+    <div id="tRes"></div>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => (typeof fbEsc === 'function' ? fbEsc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+const tx = s => (window.i18n && i18n.tx ? i18n.tx(s) : s);
+const C = window.VTCostos, R = window.VTRepuestos;
+const loc = () => (window.i18n && i18n.locale ? i18n.locale() : 'es-DO');
+const nf = (v, d) => v === null || v === undefined || v === '' ? '—' : Number(v).toLocaleString(loc(), { maximumFractionDigits: d === undefined ? 2 : d });
+const rd = v => v === null || v === undefined ? '—' : 'RD$ ' + Number(v).toLocaleString(loc(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const EST = { sin: 'Agotado', bajo: 'Bajo mínimo', nomin: 'Sin mínimo', ok: 'OK', nodata: 'Sin conteo' };
+const MAX_FILAS = 300;
+
+let EQ = [], REPS = [], REPORTES = [], DEC = {}, ACT = null, UNI = new Map(), RES = [], PREV = null, SEC = 'subir', PUEDE_OTS = false, TRAB = null;
+
+// ══ datos ══
+async function cargarReportes() {
+  const s = await db.collection('almacen_reportes').orderBy('mes', 'desc').limit(4).get(); // el último + 3 para consumo y costos que falten
+  REPORTES = s.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+async function cargarDecisiones() {
+  const s = await db.collection('almacen_uniones').get();
+  DEC = {}; s.docs.forEach(d => { DEC[d.id] = d.data(); });
+}
+function recalcular() {
+  const eqs = EQ.filter(e => typeof fbEquipoEnNave !== 'function' || fbEquipoEnNave(e));
+  REPS = R.aplanar(eqs, e => (typeof fbPlantaDeEquipo === 'function' ? fbPlantaDeEquipo(e) : e.planta) || '');
+  const ult = REPORTES[0];
+  if (!ult) ACT = null;
+  else if (!ACT || ACT.doc !== ult) { const items = C.completarCostos(ult, REPORTES.slice(1)); ACT = { doc: ult, mes: ult.mes, items, porK: new Map(items.map(i => [i.k, i])) }; }
+  UNI = ACT ? C.unir(REPS, ACT.items, DEC) : new Map();
+  RES = ACT ? C.resumen(REPS, ACT.items, UNI, C.consumoMensual(REPORTES), {}) : [];
+  pintarKpis(); pintarSeccion();
+}
+
+// ══ tarjetas ══
+const tarjeta = (cls, l, v, s) => `<div class="cs-k ${cls}"><div class="l">${esc(tx(l))}</div><div class="v${/^RD\$/.test(v) ? ' din' : ''}">${v}</div><div class="s">${s}</div></div>`;
+function pintarKpis() {
+  if (!ACT) { $('kpis').innerHTML = `<div class="cs-k"><div class="l">${esc(tx('Sin reportes'))}</div><div class="s">${esc(tx('Sube el primer conteo de finanzas.'))}</div></div>`; return; }
+  const t = C.totales(ACT.items), c = s => RES.filter(p => p.est === s).length;
+  const comprar = RES.reduce((s, p) => s + (p.valor || 0), 0);
+  const seg = [...UNI.values()].filter(u => u.seguro).length, dud = UNI.size - seg;
+  const k = tarjeta;
+  $('kpis').innerHTML = k('', 'Reporte', esc(ACT.mes), esc(tx('{n} productos').replace('{n}', nf(t.productos, 0))))
+    + k('', 'Valor del almacén', esc(rd(t.valor)), esc(tx('{n} productos con costo').replace('{n}', nf(t.conCosto, 0))))
+    + k('ok', 'Repuestos unidos', nf(UNI.size, 0), esc(tx('{a} seguros · {b} por confirmar').replace('{a}', seg).replace('{b}', dud)))
+    + k('sin', 'Agotados', nf(c('sin'), 0), esc(tx('productos de máquinas en 0')))
+    + k('bajo', 'Bajo mínimo', nf(c('bajo'), 0), esc(tx('hay menos del mínimo')))
+    + k('', 'A comprar', esc(rd(comprar)), esc(tx('para llegar al máximo')));
+}
+
+// ══ secciones ══
+function irSeccion(s) {
+  if (s === 'trabajos' && !PUEDE_OTS) s = 'subir';
+  SEC = s;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.s === s));
+  ['subir', 'uniones', 'stock', 'dif', 'trabajos'].forEach(x => { $('s-' + x).hidden = x !== s; });
+  if (location.hash !== '#' + s) history.replaceState(null, '', '#' + s);
+  pintarSeccion();
+}
+function pintarSeccion() {
+  if (SEC === 'subir') pintarHistorial();
+  else if (SEC === 'uniones') pintarUniones();
+  else if (SEC === 'stock') pintarStock();
+  else if (SEC === 'dif') pintarDif();
+}
+
+// ══ 1. subir ══
+// CSV con comillas ("RESISTENCIA 200X70, 255V") y separador ; o , (el que más aparezca en la 1.ª línea)
+function leerCsv(t) {
+  const l0 = t.split(/\r?\n/)[0] || '', sep = (l0.match(/;/g) || []).length > (l0.match(/,/g) || []).length ? ';' : ',';
+  const filas = []; let f = [], c = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q) { if (ch === '"' && t[i + 1] === '"') { c += '"'; i++; } else if (ch === '"') q = false; else c += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === sep) { f.push(c); c = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; f.push(c); filas.push(f); f = []; c = ''; }
+    else c += ch;
+  }
+  if (c || f.length) { f.push(c); filas.push(f); }
+  return filas;
+}
+async function leerArchivo(f) {
+  $('msgSubir').innerHTML = '';
+  try {
+    let filas;
+    if (/\.csv$/i.test(f.name)) {
+      filas = leerCsv(await f.text());
+    } else {
+      if (!window.XLSX) await new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => mal(new Error(tx('No se pudo cargar el lector de Excel. Revisa la conexión.'))); document.head.appendChild(s); });
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+      filas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null });
+    }
+    const r = C.leerReporte(filas, f.name);
+    if (!r.items.length) { msg('msgSubir', 'mal', r.avisos[0] ? txAviso(r.avisos[0]) : tx('El archivo no tiene productos.')); return; }
+    PREV = { ...r, archivo: f.name.slice(0, 120) };
+    $('mes').value = r.mes || '';
+    $('vistaRes').textContent = tx('{n} productos · {c} con costo').replace('{n}', nf(r.items.length, 0)).replace('{c}', nf(r.items.filter(x => x.c).length, 0));
+    $('avisos').innerHTML = r.avisos.map(a => `<li>${esc(txAviso(a))}</li>`).join('');
+    $('tVista').innerHTML = `<thead><tr><th>${esc(tx('Descripción'))}</th><th>${esc(tx('Ubicación'))}</th><th class="n">${esc(tx('Sistema'))}</th><th class="n">${esc(tx('Físico'))}</th><th class="n">${esc(tx('Costo prom.'))}</th></tr></thead><tbody>`
+      + r.items.slice(0, 15).map(x => `<tr><td>${esc(x.d)}</td><td>${esc(x.l || '—')}</td><td class="n">${nf(x.s)}</td><td class="n">${nf(x.f)}</td><td class="n">${rd(x.c)}</td></tr>`).join('') + '</tbody>';
+    $('vista').hidden = false; $('drop').hidden = true;
+  } catch (e) { msg('msgSubir', 'mal', tx('No se pudo leer el archivo: {e}').replace('{e}', e.message)); }
+}
+function cancelarVista() { PREV = null; $('vista').hidden = true; $('drop').hidden = false; $('archivo').value = ''; }
+async function guardarReporte() {
+  const mes = $('mes').value;
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(mes)) { msg('msgSubir', 'mal', tx('Pon el mes del conteo.')); return; }
+  if (!navigator.onLine) { msg('msgSubir', 'mal', tx('Se necesita conexión para guardar.')); return; }
+  const existe = REPORTES.some(r => r.mes === mes);
+  if (existe && !confirm(tx('Ya hay un reporte de {m}. ¿Reemplazarlo con este archivo?').replace('{m}', mes))) return;
+  const b = $('guardar'); b.disabled = true;
+  try {
+    const items = PREV.items.map(x => ({ k: x.k, d: x.d, l: x.l || '', u: x.u || '', s: x.s, f: x.f, c: x.c }));
+    if (items.length > 6000) throw new Error(tx('El reporte es muy grande para un solo documento.'));
+    const doc = { mes, archivo: PREV.archivo, items, n: items.length, avisos: PREV.avisos.slice(0, 10).map(a => ({ t: a.t, n: a.n || 0 })),
+      subidoPor: (window.currentUserRole && window.currentUserRole.nombre) || (window.currentUser && window.currentUser.email) || '', subidoPorUid: window.currentUser.uid, subidoEn: firebase.firestore.FieldValue.serverTimestamp() };
+    if (new Blob([JSON.stringify(doc)]).size > 950000) throw new Error(tx('El reporte es muy grande para un solo documento.'));
+    await db.collection('almacen_reportes').doc(mes).set(doc);
+    cancelarVista();
+    msg('msgSubir', 'ok', tx('Reporte de {m} guardado: {n} productos. Revisa las uniones.').replace('{m}', mes).replace('{n}', items.length));
+    await cargarReportes(); recalcular();
+  } catch (e) { msg('msgSubir', 'mal', e.code === 'permission-denied' ? tx('Tu usuario no tiene permiso para guardar reportes.') : tx('No se pudo guardar: {e}').replace('{e}', e.message)); }
+  finally { b.disabled = false; }
+}
+function pintarHistorial() {
+  $('historial').innerHTML = REPORTES.length ? `<div class="cs-scroll" style="max-height:none"><table class="cs-t"><thead><tr><th>${esc(tx('Mes'))}</th><th>${esc(tx('Archivo'))}</th><th class="n">${esc(tx('Productos'))}</th><th>${esc(tx('Subido por'))}</th></tr></thead><tbody>`
+    + REPORTES.map(r => `<tr><td><b>${esc(r.mes)}</b></td><td>${esc(r.archivo || '')}</td><td class="n">${nf(r.n, 0)}</td><td>${esc(r.subidoPor || '')}<small>${r.subidoEn && r.subidoEn.toDate ? esc(r.subidoEn.toDate().toLocaleString(loc())) : ''}</small></td></tr>`).join('') + '</tbody></table></div>'
+    : esc(tx('Todavía no hay reportes guardados.'));
+}
+
+// ══ 2. uniones ══
+const itemDe = k => ACT && ACT.porK.get(k);
+function filasUnion() {
+  const fil = $('uFil').value, q = C.normD($('uQ').value);
+  return REPS.filter(x => x.id).map(x => ({ x, u: UNI.get(C.repKey(x)) })).filter(({ x, u }) => {
+    if (fil === 'dud' && !(u && !u.seguro)) return false;
+    if (fil === 'seg' && !(u && u.seguro)) return false;
+    if (fil === 'sin' && u) return false;
+    return !q || C.normD([x.r, x.m, x.eq, x.t].join(' ')).includes(q);
+  });
+}
+function pintarUniones() {
+  if (!ACT) { $('tUni').innerHTML = ''; $('uN').textContent = tx('Primero sube un reporte.'); return; }
+  const L = filasUnion();
+  $('tUni').innerHTML = `<thead><tr><th>${esc(tx('Máquina'))}</th><th>${esc(tx('Repuesto (app)'))}</th><th>${esc(tx('Producto en almacén'))}</th><th class="n">${esc(tx('Físico'))}</th><th>${esc(tx('Cómo'))}</th><th></th></tr></thead><tbody>`
+    + L.slice(0, MAX_FILAS).map(({ x, u }) => { const it = u && itemDe(u.k), rk = C.repKey(x);
+      return `<tr><td>${esc(x.eq)}</td><td><b>${esc(x.r)}</b><small>${esc(x.m || tx('sin código'))}${x.t ? ' · ' + esc(x.t) : ''}</small></td>
+      <td>${it ? esc(it.d) : '<span class="cs-hint">—</span>'}${u && u.cands.length > 1 ? `<small>${esc(tx('{n} productos posibles').replace('{n}', u.cands.length))}</small>` : ''}</td><td class="n">${it ? nf(it.f) : ''}</td>
+      <td>${u ? `<span class="cs-pill ${u.seguro ? 'seg' : 'dud'}">${esc(tx(u.tipo))}</span>` : ''}</td>
+      <td style="white-space:nowrap">${u && !u.seguro ? `<button type="button" class="vt-btn cs-mini" data-ok="${esc(rk)}">✓ ${esc(tx('Es este'))}</button> ` : ''}${u ? `<button type="button" class="vt-btn cs-mini" data-no="${esc(rk)}">✗ ${esc(tx('No es'))}</button> ` : ''}<button type="button" class="vt-btn cs-mini" data-elegir="${esc(rk)}">${esc(tx('Elegir'))}</button></td></tr>`; }).join('') + '</tbody>';
+  $('uN').textContent = tx('Mostrando {a} de {b} repuestos').replace('{a}', Math.min(MAX_FILAS, L.length)).replace('{b}', L.length);
+}
+// Una decisión por repuesto (/almacen_uniones/{equipoId__repuestoId}):
+//   es(k)      → "es este producto" (confirmar o elegir a mano)
+//   noEs(k)    → se agrega a las rechazadas y se busca el siguiente candidato
+//   ninguno()  → "no está en el almacén"
+async function decidir(rk, cambio) {
+  if (!navigator.onLine) { alert(tx('Se necesita conexión para guardar.')); return; }
+  const [eqId, repId] = rk.split('__'), ant = DEC[rk] || {};
+  const d = { eqId, repId, k: cambio.k || '', rechazadas: [...new Set((ant.rechazadas || []).concat(cambio.no ? [cambio.no] : []))].filter(x => x !== cambio.k).slice(-40),
+    ninguno: !!cambio.ninguno, por: (window.currentUserRole && window.currentUserRole.nombre) || '', porUid: window.currentUser.uid, en: firebase.firestore.FieldValue.serverTimestamp() };
+  try { await db.collection('almacen_uniones').doc(rk).set(d); DEC[rk] = d; recalcular(); }
+  catch (e) { alert(tx('No se pudo guardar: {e}').replace('{e}', e.message)); }
+}
+function elegir(rk) {
+  const x = REPS.find(r => C.repKey(r) === rk); if (!x || !ACT) return;
+  const bg = document.createElement('div'); bg.className = 'fbsh-bg';
+  bg.innerHTML = `<div class="fbsh" role="dialog" aria-modal="true" style="max-width:620px"><div class="fbsh-head"><div><h3>${esc(x.r)}</h3><small>${esc(x.eq)} · ${esc(x.m || tx('sin código'))}</small></div><button type="button" class="fbsh-x" data-x aria-label="${esc(tx('Cerrar'))}">✕</button></div>
+    <input type="search" id="elQ" placeholder="${esc(tx('Buscar en el almacén'))}" style="width:100%;box-sizing:border-box;min-height:44px;padding:0 10px;border:1px solid var(--color-border);border-radius:var(--radius);font:15px var(--font-sans)"/>
+    <div class="cs-list" id="elL"></div><div class="cs-acts"><button type="button" class="vt-btn" data-x>${esc(tx('Cancelar'))}</button>${UNI.get(rk) ? `<button type="button" class="vt-btn" id="elQuitar">${esc(tx('No está en el almacén'))}</button>` : ''}</div></div>`;
+  document.body.appendChild(bg);
+  const cerrar = () => bg.remove();
+  bg.querySelectorAll('[data-x]').forEach(b => b.onclick = cerrar);
+  const pintar = () => { const q = C.normD(bg.querySelector('#elQ').value).split(' ').filter(Boolean);
+    const L = ACT.items.filter(i => q.every(w => i.k.includes(w))).slice(0, 80);
+    bg.querySelector('#elL').innerHTML = L.map(i => `<button type="button" data-k="${esc(i.k)}"><b>${esc(i.d)}</b> · ${nf(i.f)} ${esc(i.u || '')}</button>`).join('') || `<div class="cs-hint" style="padding:10px">${esc(tx('Nada con esa búsqueda.'))}</div>`; };
+  bg.querySelector('#elQ').value = String(x.m || x.r).split(/[\/,]/)[0].trim();
+  bg.querySelector('#elQ').oninput = pintar; pintar();
+  bg.querySelector('#elL').onclick = ev => { const b = ev.target.closest('[data-k]'); if (b) { cerrar(); decidir(rk, { k: b.dataset.k }); } };
+  const qb = bg.querySelector('#elQuitar'); if (qb) qb.onclick = () => { cerrar(); decidir(rk, { ninguno: true }); };
+  bg.querySelector('#elQ').focus();
+}
+
+// Pasar stock: por máquina, transacción con la lista FRESCA; solo se agregan almQ/almF a los
+// repuestos unidos (por id) y se quitan de los que ya no están unidos. Nada más cambia. Varias
+// máquinas a la vez (cada una es independiente).
+async function aplicar() {
+  if (!ACT) return;
+  if (!navigator.onLine) { msg('msgAplicar', 'mal', tx('Se necesita conexión para guardar.')); return; }
+  if (typeof fbRefrescarEquipos === 'function') await fbRefrescarEquipos(false).catch(() => {}); // listas frescas del servidor
+  const conDudosas = $('conDudosas').checked;
+  const porEq = new Map();
+  REPS.forEach(x => { const u0 = UNI.get(C.repKey(x)), u = u0 && (u0.seguro || conDudosas) ? u0 : null, it = u && itemDe(u.k); if (!porEq.has(x.eqId)) porEq.set(x.eqId, new Map()); if (it) porEq.get(x.eqId).set(x.id, it.f); });
+  const eqs = EQ.filter(e => porEq.has(e.id) && (porEq.get(e.id).size || (e.repuestos || []).some(p => p && p.almF)));
+  const dudosas = [...UNI.values()].filter(u => !u.seguro).length;
+  if (!confirm(tx(conDudosas ? 'Se van a actualizar {n} máquinas con el conteo de {m}. {d} uniones están sin confirmar y también se pasan. ¿Seguir?' : 'Se van a actualizar {n} máquinas con el conteo de {m}. Las {d} uniones sin confirmar no se pasan. ¿Seguir?').replace('{n}', eqs.length).replace('{m}', ACT.mes).replace('{d}', dudosas))) return;
+  // respaldo: lo que tienen hoy esas máquinas
+  const resp = eqs.map(e => ({ id: e.id, nombre: e.nombre, repuestos: e.repuestos || [] }));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ fecha: new Date().toISOString(), equipos: resp }, null, 1)], { type: 'application/json' }));
+  a.download = 'respaldo-repuestos-antes-de-finanzas-' + ACT.mes + '.json'; document.body.appendChild(a); a.click(); a.remove();
+  const b = $('aplicar'); b.disabled = true;
+  const mes = ACT.mes, fallos = []; let hechos = 0;
+  const una = e => db.runTransaction(async t => {
+    const ref = db.collection('equipos').doc(e.id), s = await t.get(ref);
+    if (!s.exists) return;
+    const m = porEq.get(e.id), lista = (s.data().repuestos || []).map(p => (p && typeof p === 'object' ? { ...p } : p));
+    let cambio = false;
+    lista.forEach(p => {
+      if (!p || !p.id) return;
+      if (m.has(p.id)) { const q = m.get(p.id); if (p.almQ !== q || p.almF !== mes) { p.almQ = q; p.almF = mes; cambio = true; } }
+      else if (p.almF) { delete p.almQ; delete p.almF; cambio = true; }
+    });
+    if (!cambio) return;
+    const repuestos = JSON.parse(JSON.stringify(lista)); // sin undefined (Firestore los rechaza)
+    if (new Blob([JSON.stringify({ ...s.data(), repuestos })]).size > 1000000) throw new Error(tx('pasaría de 1 MB'));
+    t.update(ref, { repuestos, updatedAt: fbTimestamp() });
+  }).then(() => {}, err => { fallos.push((e.nombre || e.id) + ': ' + err.message); }).then(() => {
+    hechos++; msg('msgAplicar', 'info', tx('Guardando… {a} de {b}').replace('{a}', hechos).replace('{b}', eqs.length));
+  });
+  for (let i = 0; i < eqs.length; i += 6) await Promise.all(eqs.slice(i, i + 6).map(una));
+  b.disabled = false;
+  msg('msgAplicar', fallos.length ? 'mal' : 'ok', tx('Listo: {n} máquinas actualizadas.').replace('{n}', eqs.length - fallos.length) + (fallos.length ? ' ' + tx('No se pudieron: {x}').replace('{x}', fallos.join(' · ')) : ''));
+  if (typeof fbRefrescarEquipos === 'function') fbRefrescarEquipos(true).catch(() => {});
+}
+
+// ══ 3. stock y compras ══
+function filasStock() {
+  const f = $('sFil').value, q = C.normD($('sQ').value);
+  return RES.filter(p => (f === 'todos' || (f === 'comprar' ? p.comprar > 0 : p.est === f)) && (!q || C.normD(p.d + ' ' + p.maquinas.join(' ')).includes(q)));
+}
+function pintarStock() {
+  if (!ACT) { $('tStock').innerHTML = ''; $('sN').textContent = tx('Primero sube un reporte.'); return; }
+  const L = filasStock();
+  $('tStock').innerHTML = `<thead><tr><th>${esc(tx('Producto en almacén'))}</th><th>${esc(tx('Máquinas'))}</th><th class="n">${esc(tx('Físico'))}</th><th class="n">${esc(tx('Consumo/mes'))}</th><th class="n">${esc(tx('Mín'))}</th><th class="n">${esc(tx('Máx'))}</th><th>${esc(tx('Estado'))}</th><th class="n">${esc(tx('Comprar'))}</th><th class="n">${esc(tx('Costo prom.'))}</th><th class="n">${esc(tx('Valor a comprar'))}</th></tr></thead><tbody>`
+    + L.slice(0, MAX_FILAS).map(p => `<tr><td><b>${esc(p.d)}</b><small>${esc(p.l || '')}${p.seguro ? '' : ' · ' + esc(tx('unión sin confirmar'))}</small></td><td>${esc(p.maquinas.slice(0, 3).join(', '))}${p.maquinas.length > 3 ? ' ' + esc(tx('y {n} más').replace('{n}', p.maquinas.length - 3)) : ''}<small>${esc(p.reps[0].r)}</small></td>
+      <td class="n">${nf(p.q)}</td><td class="n">${nf(p.consumo)}</td><td class="n">${nf(p.min)}${p.minCalc !== null ? '<small>' + esc(tx('por consumo')) + '</small>' : ''}</td><td class="n">${nf(p.max)}</td>
+      <td><span class="cs-pill ${p.est}">${esc(tx(EST[p.est]))}</span></td><td class="n">${p.comprar ? nf(p.comprar) : '—'}</td><td class="n">${rd(p.c)}</td><td class="n">${p.valor ? rd(p.valor) : '—'}</td></tr>`).join('') + '</tbody>';
+  const tot = L.reduce((s, p) => s + (p.valor || 0), 0);
+  $('sN').textContent = tx('{n} productos · valor a comprar {v}').replace('{n}', L.length).replace('{v}', rd(tot));
+}
+function xlsStock() {
+  if (!ACT) return;
+  const L = filasStock();
+  fbExportar({ nombre: fbNombreArchivo('stock-y-compras', [], ACT.mes), hojas: [{ nombre: 'Stock y compras', titulo: tx('Stock y compras') + ' · ' + ACT.mes,
+    columnas: [['Producto en almacén', 44], ['Ubicación', 12], ['Máquinas', 40], ['Repuesto (app)', 30], ['Físico', 9], ['Consumo/mes', 11], ['Mín', 8], ['Máx', 8], ['Estado', 13], ['Comprar', 9], ['Costo prom. RD$', 14], ['Valor a comprar RD$', 16], ['Unión', 14]].map(([t, w]) => ({ t: tx(t), w })),
+    filas: L.map(p => [p.d, p.l, p.maquinas.join(', '), p.reps[0].r, p.q, p.consumo, p.min, p.max, tx(EST[p.est]), p.comprar || null, p.c, p.valor, tx(p.seguro ? 'Segura' : 'Sin confirmar')]) }], aviso: m => { $('sN').textContent = m; } });
+}
+
+// ══ 4. diferencias ══
+function pintarDif() {
+  if (!ACT) { $('tDif').innerHTML = ''; return; }
+  const L = C.diferencias(ACT.items);
+  const tot = L.reduce((s, x) => s + (x.valorDif || 0), 0);
+  $('tDif').innerHTML = `<thead><tr><th>${esc(tx('Descripción'))}</th><th class="n">${esc(tx('Sistema'))}</th><th class="n">${esc(tx('Físico'))}</th><th class="n">${esc(tx('Diferencia'))}</th><th class="n">${esc(tx('Costo prom.'))}</th><th class="n">${esc(tx('Valor'))}</th></tr></thead><tbody>`
+    + L.map(x => `<tr><td>${esc(x.d)}</td><td class="n">${nf(x.s)}</td><td class="n">${nf(x.f)}</td><td class="n">${nf(x.dif)}</td><td class="n">${rd(x.c)}</td><td class="n">${rd(x.valorDif)}</td></tr>`).join('')
+    + `<tr><td><b>${esc(tx('Total'))} · ${L.length}</b></td><td></td><td></td><td></td><td></td><td class="n"><b>${rd(tot)}</b></td></tr></tbody>`;
+}
+function xlsDif() {
+  if (!ACT) return;
+  fbExportar({ nombre: fbNombreArchivo('diferencias-almacen', [], ACT.mes), hojas: [{ nombre: 'Diferencias', titulo: tx('Diferencias sistema vs físico') + ' · ' + ACT.mes,
+    columnas: [['Descripción', 50], ['Sistema', 10], ['Físico', 10], ['Diferencia', 11], ['Costo prom. RD$', 14], ['Valor RD$', 14]].map(([t, w]) => ({ t: tx(t), w })),
+    filas: C.diferencias(ACT.items).map(x => [x.d, x.s, x.f, x.dif, x.c, x.valorDif]) }] });
+}
+
+// ══ 5. costo de trabajos ══
+async function calcTrabajos() {
+  if (!ACT) { $('tRes').innerHTML = `<div class="cs-msg mal">${esc(tx('Primero sube un reporte.'))}</div>`; return; }
+  const mes = $('tMes').value; if (!mes) return;
+  const [y, m] = mes.split('-').map(Number), fin = new Date(y, m, 0).getDate();
+  $('tRes').innerHTML = `<div class="cs-hint" style="margin-top:10px">${esc(tx('Cargando…'))}</div>`;
+  try {
+    const s = await db.collection('ots').where('FECHA', '>=', mes + '-01').where('FECHA', '<=', mes + '-' + String(fin).padStart(2, '0')).get();
+    const enNave = o => { if (typeof fbEquipoEnNave !== 'function') return true; const e = EQ.find(q => q.id === o.equipoId); return e ? fbEquipoEnNave(e) : !fbNavesFiltro || !fbNavesFiltro(); };
+    const ots = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(enNave);
+    const area = o => { const e = EQ.find(q => q.id === o.equipoId); return (e && e.localidad) || o.LINEA_EQUIPO || ''; };
+    TRAB = { mes, ...C.costoTrabajos(ots, REPS, ACT.items, UNI, area) };
+    const tb = (t, L, c) => `<h2 style="margin-top:14px">${esc(tx(t))}</h2><div class="cs-scroll" style="max-height:340px"><table class="cs-t"><thead><tr><th>${esc(tx(c))}</th><th class="n">${esc(tx('Trabajos'))}</th><th class="n">${esc(tx('Costo de repuestos'))}</th></tr></thead><tbody>${L.map(x => `<tr><td>${esc(x.k)}</td><td class="n">${nf(x.n, 0)}</td><td class="n">${rd(x.total)}</td></tr>`).join('')}</tbody></table></div>`;
+    $('tRes').innerHTML = `<div class="cs-kpis" style="margin-top:12px">${tarjeta('', 'Trabajos con repuestos', nf(TRAB.trabajos.length, 0), esc(tx('de {n} trabajos del mes').replace('{n}', ots.length)))}${tarjeta('', 'Costo de repuestos', esc(rd(TRAB.total)), esc(tx('costo promedio de almacén')))}${tarjeta('bajo', 'Repuestos sin costo', nf(TRAB.sinCosto.length, 0), esc(tx('no se encontraron en el almacén')))}</div>`
+      + tb('Por máquina', TRAB.porEquipo, 'Máquina') + tb('Por área', TRAB.porArea, 'Área') + tb('Por tipo de mantenimiento', TRAB.porTipo, 'Tipo')
+      + `<h2 style="margin-top:14px">${esc(tx('Detalle'))}</h2><div class="cs-scroll" style="max-height:420px"><table class="cs-t"><thead><tr><th>${esc(tx('Fecha'))}</th><th>${esc(tx('Máquina'))}</th><th>${esc(tx('Repuesto'))}</th><th class="n">${esc(tx('Cant.'))}</th><th>${esc(tx('Producto en almacén'))}</th><th class="n">${esc(tx('Costo'))}</th><th class="n">${esc(tx('Subtotal'))}</th></tr></thead><tbody>`
+      + TRAB.trabajos.flatMap(t => t.lineas.map(l => `<tr><td>${esc(t.fecha)}<small>${esc(t.folio)}</small></td><td>${esc(t.equipo)}</td><td>${esc(l.desc)}<small>${esc(l.codigo)}</small></td><td class="n">${nf(l.cant)}</td><td>${esc(l.producto || '—')}<small>${esc(tx(l.como))}</small></td><td class="n">${rd(l.costo)}</td><td class="n">${rd(l.sub)}</td></tr>`)).join('') + '</tbody></table></div>';
+    $('tXls').hidden = false;
+  } catch (e) { $('tRes').innerHTML = `<div class="cs-msg mal">${esc(tx('No se pudieron leer los trabajos: {e}').replace('{e}', e.message))}</div>`; }
+}
+function xlsTrabajos() {
+  if (!TRAB) return;
+  const cols = a => a.map(([t, w]) => ({ t: tx(t), w }));
+  fbExportar({ nombre: fbNombreArchivo('costo-de-trabajos', [], TRAB.mes), hojas: [
+    { nombre: 'Por máquina', titulo: tx('Costo de repuestos por máquina') + ' · ' + TRAB.mes, columnas: cols([['Máquina', 36], ['Trabajos', 10], ['Costo RD$', 14]]), filas: TRAB.porEquipo.map(x => [x.k, x.n, x.total]) },
+    { nombre: 'Por área', titulo: tx('Costo de repuestos por área') + ' · ' + TRAB.mes, columnas: cols([['Área', 30], ['Trabajos', 10], ['Costo RD$', 14]]), filas: TRAB.porArea.map(x => [x.k, x.n, x.total]) },
+    { nombre: 'Detalle', titulo: tx('Repuestos de cada trabajo') + ' · ' + TRAB.mes, columnas: cols([['Fecha', 11], ['Folio', 12], ['Máquina', 30], ['Tipo', 14], ['Repuesto', 34], ['Código', 16], ['Cant.', 8], ['Producto en almacén', 40], ['Costo prom. RD$', 14], ['Subtotal RD$', 14]]),
+      filas: TRAB.trabajos.flatMap(t => t.lineas.map(l => [t.fecha, t.folio, t.equipo, t.tipo, l.desc, l.codigo, l.cant, l.producto, l.costo, l.sub])) }] });
+}
+
+const txAviso = a => tx(a.t).replace('{n}', nf(a.n, 0)); // avisos de la lectura: { t: '{n} productos…', n }
+function msg(id, cls, t) { $(id).innerHTML = `<div class="cs-msg ${cls}">${esc(t)}</div>`; }
+
+// ══ eventos ══
+$('nav').addEventListener('click', ev => { const b = ev.target.closest('button[data-s]'); if (b) irSeccion(b.dataset.s); });
+$('drop').onclick = () => $('archivo').click();
+$('drop').onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); $('archivo').click(); } };
+$('drop').ondragover = ev => { ev.preventDefault(); $('drop').classList.add('over'); };
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = ev => { ev.preventDefault(); $('drop').classList.remove('over'); const f = ev.dataTransfer.files[0]; if (f) leerArchivo(f); };
+$('archivo').onchange = ev => { const f = ev.target.files[0]; if (f) leerArchivo(f); };
+$('cancelar').onclick = cancelarVista; $('guardar').onclick = guardarReporte;
+$('uFil').onchange = pintarUniones; let _uT = 0; $('uQ').oninput = () => { clearTimeout(_uT); _uT = setTimeout(pintarUniones, 200); };
+$('tUni').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.ok) { const u = UNI.get(b.dataset.ok); if (u) decidir(b.dataset.ok, { k: u.k }); }
+  else if (b.dataset.no) { const u = UNI.get(b.dataset.no); if (u) decidir(b.dataset.no, { no: u.k }); }
+  else if (b.dataset.elegir) elegir(b.dataset.elegir);
+});
+$('aplicar').onclick = aplicar;
+$('sFil').onchange = pintarStock; let _sT = 0; $('sQ').oninput = () => { clearTimeout(_sT); _sT = setTimeout(pintarStock, 200); };
+$('sXls').onclick = xlsStock; $('dXls').onclick = xlsDif;
+$('tCalc').onclick = calcTrabajos; $('tXls').onclick = xlsTrabajos;
+window.addEventListener('idioma-cambiado', () => { pintarKpis(); pintarSeccion(); });
+
+window.fbReady.then(async () => {
+  PUEDE_OTS = typeof userHasRole === 'function' && userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO');
+  $('navTrab').hidden = !PUEDE_OTS;
+  const hoy = typeof fbHoy === 'function' ? fbHoy() : new Date().toISOString().slice(0, 10);
+  $('tMes').value = hoy.slice(0, 7);
+  const h = location.hash.slice(1); if (['subir', 'uniones', 'stock', 'dif', 'trabajos'].includes(h)) irSeccion(h);
+  try { await Promise.all([cargarReportes(), cargarDecisiones()]); }
+  catch (e) { msg('msgSubir', 'mal', tx('No se pudieron leer los reportes: {e}').replace('{e}', e.message)); }
+  if (typeof fbOnNaveCambio === 'function') fbOnNaveCambio(recalcular);
+  fbEscucharEquipos(snap => { EQ = snap.docs.map(d => ({ id: d.id, ...(d.data() || {}) })); recalcular(); },
+    err => msg('msgSubir', 'mal', tx('No se pudieron leer los equipos: {e}').replace('{e}', err.message)));
+  recalcular();
+}).catch(() => {});
+</script>
+</body>
+</html>

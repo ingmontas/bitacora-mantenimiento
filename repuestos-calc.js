@@ -42,7 +42,7 @@
           k: e.id + ':' + (p.id || i), id: typeof p.id === 'string' ? p.id : '', clave: partKey(p), eqId: e.id, eq: String(e.nombre || '').trim() || '—', fam,
           nave: nave || '', area: String(e.localidad || '').trim(), linea: String(e.linea || '').trim(),
           r: String(p.r).trim(), t: String(p.t || '').trim(), m: String(p.m || '').trim(), d: String(p.d || '').trim(), u: String(p.u || '').trim(),
-          cm: num(p.cm), q: num(p.q), min: num(p.min), max: num(p.max), img: typeof p.img === 'string' ? p.img : '', est: estado(p),
+          cm: num(p.cm), q: num(p.q), min: num(p.min), max: num(p.max), alm: num(p.almQ), almF: typeof p.almF === 'string' ? p.almF : '', te: num(p.te), img: typeof p.img === 'string' ? p.img : '', est: estado(p),
           _s: sinAc([p.r, p.m, p.t, p.d, p.u, e.nombre].join(' ')),
         });
       });

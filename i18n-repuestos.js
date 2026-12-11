@@ -34,6 +34,7 @@
   ['Esta máquina ya no existe.', 'This machine no longer exists.', 'Bu makine artık yok.'], ['La lista de esta máquina pasaría de 1 MB (límite de Firebase).', 'This machine’s list would exceed 1 MB (Firebase limit).', 'Bu makinenin listesi 1 MB’ı (Firebase sınırı) aşar.'],
   ['Este repuesto ya no está en la máquina (lo cambiaron desde otro celular). Cierra y vuelve a abrirlo.', 'This part is no longer in the machine (it was changed from another phone). Close and open it again.', 'Bu parça artık makinede değil (başka bir telefondan değiştirildi). Kapatıp yeniden açın.'],
   ['Ya hay otro repuesto igual en esta máquina: «{r}». Edita ese o cambia el nombre, la marca o el código.', 'There is already an identical part in this machine: “{r}”. Edit that one or change the name, brand or code.', 'Bu makinede zaten aynı parça var: “{r}”. Onu düzenleyin veya adı, markayı ya da kodu değiştirin.'],
+  ['Según el conteo de finanzas de {m}', 'According to the finance count of {m}', '{m} finans sayımına göre'], ['finanzas', 'finance', 'finans'], ['Según finanzas ({m})', 'Per finance ({m})', 'Finansa göre ({m})'], // (v84)
   ['Ese repuesto ya está en esta máquina: «{r}». Ábrelo y edítalo.', 'That part is already in this machine: “{r}”. Open it and edit it.', 'Bu parça zaten bu makinede: “{r}”. Açıp düzenleyin.'],
 ]]);
 if (window.i18n) window.i18n._drenar();

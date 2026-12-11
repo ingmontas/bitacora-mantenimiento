@@ -52,6 +52,7 @@
     // inventario.html sigue abriendo (lleva a almacen.html#repuestos); "inventario" se sigue encontrando en el buscador.
     { id: 'almacen', href: 'almacen.html', ic: 'package', k: 'p_almacen', d: 'd_almacen', g: 'g_almacen', roles: MANT.concat([ALM]), alias: ['inventario', 'repuestos', 'solicitudes', 'compras'] },
     { id: 'repuestos', href: 'repuestos.html', ic: 'tag', k: 'p_repuestos', d: 'd_repuestos', g: 'g_almacen', roles: MANT.concat([ALM]), alias: ['repuestos por maquina', 'piezas', 'codigo', 'spare parts', 'tabla dinamica'] }, // (v73)
+    { id: 'costos', href: 'costos.html', ic: 'coins', k: 'p_costos', d: 'd_costos', g: 'g_almacen', roles: [ADM, ENC, ALM], alias: ['finanzas', 'conteo', 'inventario de almacen', 'spare parts report', 'costo', 'compras', 'avg cost'] }, // (v84) conteo de finanzas y costos
     { id: 'herramientas', href: 'herramientas.html', ic: 'hammer', k: 'p_herramientas', d: 'd_herramientas', g: 'g_almacen', roles: [ADM, ENC, SUP, TEC, ALM, RH] },
     { id: 'criticos', href: 'criticos.html', ic: 'shield', k: 'p_criticos', d: 'd_criticos', g: 'g_gestion', roles: [ADM, ENC, SUP], alias: ['equipos criticos', 'criticidad', 'contingencia', 'linea unica', 'repuestos criticos', 'critical assets', 'contingency'] }, // (v79) equipos críticos, preventivo y repuestos
     { id: 'analisis', href: 'analisis.html', ic: 'chart', k: 'p_analisis', d: 'd_analisis', g: 'g_gestion', roles: MANT },

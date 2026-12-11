@@ -680,5 +680,37 @@ service cloud.firestore {
       allow create: if (esTecnicoOMas() || esLubricador()) && registroLubValido();
       allow update, delete: if false;
     }
+
+    // ── (v84) Almacén y costos: el conteo de almacén que manda finanzas cada mes ──
+    // /almacen_reportes/{AAAA-MM}: un documento por mes con todos los productos
+    // (descripción, ubicación, unidad, sistema, físico y costo promedio). Tiene costos:
+    // lo ven y lo suben solo Administrador, Encargado y Almacén. Solo el Administrador borra.
+    function reporteAlmValido(mes) {
+      let d = request.resource.data;
+      return mes.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') && d.mes == mes
+        && d.keys().hasOnly(['mes', 'archivo', 'items', 'n', 'avisos', 'subidoPor', 'subidoPorUid', 'subidoEn'])
+        && d.items is list && d.items.size() <= 6000 && d.n is int && d.n == d.items.size()
+        && txtOk(d, 'archivo', 120) && txtOk(d, 'subidoPor', 100) && d.get('avisos', []) is list
+        && d.subidoPorUid == request.auth.uid && d.subidoEn == request.time;
+    }
+    match /almacen_reportes/{mes} {
+      allow read: if esAlmacenOMas();
+      allow create, update: if esAlmacenOMas() && reporteAlmValido(mes);
+      allow delete: if esAdmin();
+    }
+    // /almacen_uniones/{equipoId__repuestoId}: lo que se decidió a mano al unir un repuesto
+    // de la app con un producto del almacén: k = "es este producto" (confirmado o elegido),
+    // rechazadas = "no es ninguno de estos", ninguno = "no está en el almacén".
+    match /almacen_uniones/{id} {
+      allow read: if esAlmacenOMas();
+      allow create, update: if esAlmacenOMas()
+        && request.resource.data.keys().hasOnly(['eqId', 'repId', 'k', 'rechazadas', 'ninguno', 'por', 'porUid', 'en'])
+        && request.resource.data.rechazadas is list && request.resource.data.rechazadas.size() <= 40
+        && request.resource.data.ninguno is bool
+        && id == request.resource.data.eqId + '__' + request.resource.data.repId
+        && txtOk(request.resource.data, 'k', 200) && txtOk(request.resource.data, 'por', 100)
+        && request.resource.data.porUid == request.auth.uid && request.resource.data.en == request.time;
+      allow delete: if esAlmacenOMas();
+    }
   }
 }

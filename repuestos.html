@@ -108,6 +108,7 @@ button.rp-k[aria-pressed="true"] { outline: 2px solid var(--color-focus); outlin
 .rp-piv thead th.rh { z-index: 2; background: var(--color-surface-2, var(--color-primary-soft)); }
 .rp-det tbody tr { cursor: pointer; } .rp-det tbody tr:hover td { background: var(--color-primary-soft); }
 .rp-det td.rep { min-width: 220px; max-width: 420px; } .rp-det td.rep small { display: block; color: var(--color-muted); font-size: 12px; }
+.rp-det td.n small { display: block; color: var(--color-muted); font-size: 11px; } /* (v84) cantidad según el conteo de finanzas */
 .rp-det th[data-s] { cursor: pointer; user-select: none; } .rp-det th[data-s]:hover { color: var(--color-primary-text); }
 .rp-mono { font-family: var(--font-mono); font-size: 12.5px; }
 .rp-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
@@ -292,7 +293,7 @@ function pintarDetalle(V) {
   const fl = c => ORD.col === c ? (ORD.asc ? ' ▲' : ' ▼') : '';
   $('det').innerHTML = `<thead><tr>${COLS.map(([c, t, n]) => `<th data-s="${c}" class="${n || ''}" aria-sort="${ORD.col === c ? (ORD.asc ? 'ascending' : 'descending') : 'none'}">${esc(tx(t))}${fl(c)}</th>`).join('')}</tr></thead><tbody>`
     + L.slice(0, LIM).map((x, i) => `<tr data-i="${i}" tabindex="0"><td>${esc(x.eq)}</td><td class="rep"><b>${esc(x.r)}</b>${x.d && x.d !== x.r ? `<small>${esc(x.d)}</small>` : ''}</td><td class="rp-mono">${esc(x.m || '—')}</td><td>${esc(x.t || '—')}</td><td>${esc(x.u || '—')}</td>
-      <td class="n">${nf(x.q)}</td><td class="n">${nf(x.min)} / ${nf(x.max)}</td><td class="n">${nf(x.cm)}</td><td><span class="rp-pill e-${x.est}">${esc(tx(EST_TXT[x.est]))}</span></td></tr>`).join('') + '</tbody>';
+      <td class="n">${nf(x.q)}${x.almF ? `<small title="${esc(tx('Según el conteo de finanzas de {m}').replace('{m}', x.almF))}">${esc(tx('finanzas'))}: ${nf(x.alm)}</small>` : ''}</td><td class="n">${nf(x.min)} / ${nf(x.max)}</td><td class="n">${nf(x.cm)}</td><td><span class="rp-pill e-${x.est}">${esc(tx(EST_TXT[x.est]))}</span></td></tr>`).join('') + '</tbody>';
   $('detN').textContent = tx('Mostrando {a} de {b} repuestos').replace('{a}', nf(Math.min(LIM, L.length))).replace('{b}', nf(L.length));
   $('dMas').hidden = L.length <= LIM;
 }
@@ -318,7 +319,7 @@ function ficha(x) {
   bg.innerHTML = `<div class="fbsh rp-sh" role="dialog" aria-modal="true" aria-labelledby="rpFt" style="max-width:620px"><div class="fbsh-head"><div><h3 id="rpFt">${esc(x.r)}</h3><small>${esc(x.m ? tx('Código') + ' ' + x.m : tx('Sin código'))}${x.t ? ' · ' + esc(x.t) : ''}</small></div><button type="button" class="fbsh-x" data-x aria-label="${esc(tx('Cerrar'))}">✕</button></div>
     ${foto}
     <h4>${esc(tx('Repuesto'))}</h4><dl class="rp-dl">${fila('Código', x.m)}${fila('Marca', x.t)}${fila('Descripción', x.d)}${fila('Parte de la máquina', x.u)}</dl>
-    <h4>${esc(tx('Stock'))}</h4><div class="rp-stock"><div><b>${nf(x.q)}</b><small>${esc(tx('En almacén'))}</small></div><div><b>${nf(x.min)}</b><small>${esc(tx('Mínimo'))}</small></div><div><b>${nf(x.max)}</b><small>${esc(tx('Máximo'))}</small></div><div><b>${nf(x.cm)}</b><small>${esc(tx('Por máquina'))}</small></div></div>
+    <h4>${esc(tx('Stock'))}</h4><div class="rp-stock"><div><b>${nf(x.q)}</b><small>${esc(tx('En almacén'))}</small></div><div><b>${nf(x.min)}</b><small>${esc(tx('Mínimo'))}</small></div><div><b>${nf(x.max)}</b><small>${esc(tx('Máximo'))}</small></div><div><b>${nf(x.cm)}</b><small>${esc(tx('Por máquina'))}</small></div>${x.almF ? `<div><b>${nf(x.alm)}</b><small>${esc(tx('Según finanzas ({m})').replace('{m}', x.almF))}</small></div>` : ''}</div>
     ${aviso ? `<div class="rp-aviso e-${x.est}">${esc(aviso)}${sug ? ' ' + esc(tx('Para llegar al máximo faltan {n}.').replace('{n}', nf(sug))) : ''}</div>` : ''}
     <h4>${esc(tx('Máquina'))}</h4><dl class="rp-dl">${fila('Nombre', e.nombre)}${fila('Tipo de máquina', e.tipoMaquina)}${fila('Marca', e.marca)}${fila('Modelo', e.modelo)}${fila('Serie', e.serie)}${fila('Nave', x.nave)}${fila('Área', e.localidad)}${fila('Línea', e.linea)}${fila('Potencia', e.potencia)}${fila('Tensión', e.tension)}${fila('Fabricación', e.fabricacion)}${fila('Repuestos en su lista', (e.repuestos || []).length)}</dl>
     <h4>${esc(tx('También se usa en'))}</h4>${otros.length ? `<div class="rp-otros">${otros.slice(0, 30).map(o => `<button type="button" data-k="${esc(o.k)}"><span><b>${esc(o.eq)}</b>${o.u ? ' · ' + esc(o.u) : ''}</span><span class="rp-pill e-${o.est}">${nf(o.q)} · ${esc(tx(EST_TXT[o.est]))}</span></button>`).join('')}${otros.length > 30 ? `<div class="rp-hint">${esc(tx('y {n} más').replace('{n}', otros.length - 30))}</div>` : ''}</div>` : `<div class="rp-hint">${esc(tx('Solo en esta máquina.'))}</div>`}

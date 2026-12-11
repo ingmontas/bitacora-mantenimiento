@@ -140,12 +140,14 @@ const FB_ACCESO_PAGINA = {
   'oee.html': FB_MANT.concat(['OPERADOR']), // (10 nov 2026) paros y OEE: el operador anota paros y producción
   'criticos.html': ['ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO', 'SUPERVISOR'], // (3 dic 2026, v79) equipos críticos, preventivo, repuestos y contingencia
   'lubricacion.html': FB_MANT.concat(['LUBRICADOR']), // (29 nov 2026, v78) mapas de lubricación: mantenimiento y el rol Lubricador
+  'costos.html': ['ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO', 'ALMACEN'], // (v84) conteo de finanzas y costos: los técnicos no ven costos
 };
 // Texto de la tarjeta "Sin acceso" de cada pantalla (i18n-shell.js).
 const FB_ACCESO_CLAVE = {
   'inventario.html': 'shell.lock_inv', 'almacen.html': 'shell.lock_almMod', 'repuestos.html': 'shell.lock_almMod', 'incentivos.html': 'shell.lock_inc',
   'rentabilidad.html': 'shell.lock_rent', 'admin.html': 'shell.lock_adm', 'capex.html': 'shell.lock_capex', 'herramientas.html': 'shell.lock_herr',
   'criticos.html': 'shell.lock_crit', // (v79)
+  'costos.html': 'shell.lock_costos', // (v84)
 };
 // Secciones de una pantalla con su propio candado (mismos roles que la pantalla vieja):
 // Almacén → Solicitudes era almacen.html (Administrador, Encargado y Almacén).
