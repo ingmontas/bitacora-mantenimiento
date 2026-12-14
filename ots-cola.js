@@ -302,7 +302,7 @@ function renderOts() {
         </div>
         <div class="item-sub">${o.equipoLocalidad ? '<span data-icon="pin"></span> ' + fbEsc(o.equipoLocalidad) + ' · ' : ''}${o.causaFalla ? '[' + fbEsc(o.causaFalla) + '] ' : ''}${fbEsc(o.descripcionFalla || '')}</div>${otcEsProyecto(o) && o.creadoPor ? `<div class="item-sub">Pidió: ${fbEsc(o.creadoPor)}${o.fechaReporte ? ' · ' + fbEsc(fmtDdMm(o.fechaReporte)) : ''}</div>` : ''}${o.foto ? `<button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px;" onclick="event.stopPropagation();verFotoChecklist('${fbEsc(o.foto)}', this)"><span data-icon="camera"></span> Ver foto</button>` : ''}
         ${acciones}
-        ${o.folio ? `
+        ${o.folio && typeof userHasRole === 'function' && userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO', 'ALMACEN') ? `
         <div style="margin-top:8px;">
           <button class="btn btn-secondary btn-sm" onclick="verCostoRepuestosOt('${o.id}')"><span data-icon="coins"></span> Ver costo de repuestos</button>
           <div id="costo-ot-${o.id}" class="item-sub" style="margin-top:6px;"></div>
@@ -546,6 +546,7 @@ async function cerrarOtDirecto(otId, aunSinBitacora) {
 // (texto de Firestore dentro de JS en línea = riesgo de inyección): solo
 // pasa el id de la OT y aquí se busca su folio.
 async function verCostoRepuestosOt(otId) {
+  if (typeof userHasRole !== 'function' || !userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO', 'ALMACEN')) return; // (v86) los técnicos no ven costos
   const el = document.getElementById('costo-ot-' + otId);
   if (!el) return;
   const otLocal = currentOts.find(x => x.id === otId);

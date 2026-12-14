@@ -35,35 +35,34 @@
   const tiene = roles => roles.includes(rol());
 
   // ── Pantallas (Más / menú lateral / buscador). roles: quién puede abrirla. ──
-  const PAGINAS = [
+  const PAGINAS = [ // (v86) ordenado por cómo fluye el trabajo: trabajo diario → equipos → almacén → indicadores → gerencia → administración
     { id: 'index', href: 'index.html', ic: 'home', k: 'p_index', g: 'g_operacion', roles: [ADM, ENC, SUP, TEC, ALM, RH] },
+    { id: 'reportar', href: 'reportar.html', ic: 'siren', k: 'p_reportar', d: 'd_reportar', g: 'g_operacion', roles: MANT.concat([OP]) },
     { id: 'bitacora', href: 'bitacora.html', ic: 'clipboard', k: 'p_bitacora', d: 'd_bitacora', g: 'g_operacion', roles: MANT },
     { id: 'programa', href: 'programa.html', ic: 'calendar', k: 'p_programa', d: 'd_programa', g: 'g_operacion', roles: MANT, alias: ['semana', 'planificacion', 'capacidad', 'schedule', 'cumplimiento'] },
-    { id: 'reportar', href: 'reportar.html', ic: 'siren', k: 'p_reportar', d: 'd_reportar', g: 'g_operacion', roles: MANT.concat([OP]) },
-    { id: 'oee', href: 'oee.html', ic: 'gauge', k: 'p_oee', d: 'd_oee', g: 'g_operacion', roles: MANT.concat([OP]), alias: ['paros', 'paradas', 'produccion', 'disponibilidad', 'downtime'] },
     { id: 'checklist', href: 'checklist.html', ic: 'clipboard-check', k: 'p_checklist', d: 'd_checklist', g: 'g_operacion', roles: MANT },
+    { id: 'lubricacion', href: 'lubricacion.html', ic: 'pin', k: 'p_lubricacion', d: 'd_lubricacion', g: 'g_operacion', roles: MANT.concat([LUB]), alias: ['lubricacion', 'grasa', 'aceite', 'engrase', 'nlgi', 'iso vg', 'lubrication', 'grease'] }, // (v78)
+    { id: 'oee', href: 'oee.html', ic: 'gauge', k: 'p_oee', d: 'd_oee', g: 'g_operacion', roles: MANT.concat([OP]), alias: ['paros', 'paradas', 'produccion', 'disponibilidad', 'downtime'] },
     { id: 'hoja-vida', href: 'hoja-vida.html', ic: 'cog', k: 'p_hojaVida', d: 'd_hojaVida', g: 'g_equipos', roles: MANT },
-    { id: 'unifilar', href: 'unifilar.html', ic: 'zap', k: 'p_unifilar', d: 'd_unifilar', g: 'g_equipos', roles: MANT, alias: ['electrico', 'tablero', 'breaker', 'interruptor', 'single-line'] },
-    { id: 'lubricacion', href: 'lubricacion.html', ic: 'pin', k: 'p_lubricacion', d: 'd_lubricacion', g: 'g_equipos', roles: MANT.concat([LUB]), alias: ['lubricacion', 'grasa', 'aceite', 'engrase', 'nlgi', 'iso vg', 'lubrication', 'grease'] }, // (v78)
+    { id: 'criticos', href: 'criticos.html', ic: 'shield', k: 'p_criticos', d: 'd_criticos', g: 'g_equipos', roles: [ADM, ENC, SUP], alias: ['equipos criticos', 'criticidad', 'contingencia', 'linea unica', 'repuestos criticos', 'critical assets', 'contingency'] }, // (v79) equipos críticos, preventivo y repuestos
     { id: 'amef', href: 'amef.html', ic: 'layers', k: 'p_amef', d: 'd_amef', g: 'g_equipos', roles: MANT, alias: ['fmea', 'modo de falla', 'rcm', 'npr', 'rpn'] },
-    { id: 'habilidades', href: 'habilidades.html', ic: 'award', k: 'p_habilidades', d: 'd_habilidades', g: 'g_gestion', roles: MANT, alias: ['competencias', 'certificaciones', 'skills', 'capacitacion'] },
-    { id: 'etiquetas', href: 'etiquetas-qr.html', ic: 'qr', k: 'p_etiquetas', d: 'd_etiquetas', g: 'g_equipos', roles: [ADM, ENC, SUP] },
-    // (v3 etapa 3a) Inventario + Almacén = UN módulo "Almacén" (Repuestos · Solicitudes · Movimientos · Compras).
-    // inventario.html sigue abriendo (lleva a almacen.html#repuestos); "inventario" se sigue encontrando en el buscador.
+    { id: 'unifilar', href: 'unifilar.html', ic: 'zap', k: 'p_unifilar', d: 'd_unifilar', g: 'g_equipos', roles: MANT, alias: ['electrico', 'tablero', 'breaker', 'interruptor', 'single-line'] },
+    // Almacén = un módulo (Repuestos · Solicitudes · Movimientos · Compras); inventario.html sigue abriendo y lleva a almacen.html#repuestos.
     { id: 'almacen', href: 'almacen.html', ic: 'package', k: 'p_almacen', d: 'd_almacen', g: 'g_almacen', roles: MANT.concat([ALM]), alias: ['inventario', 'repuestos', 'solicitudes', 'compras'] },
     { id: 'repuestos', href: 'repuestos.html', ic: 'tag', k: 'p_repuestos', d: 'd_repuestos', g: 'g_almacen', roles: MANT.concat([ALM]), alias: ['repuestos por maquina', 'piezas', 'codigo', 'spare parts', 'tabla dinamica'] }, // (v73)
-    { id: 'costos', href: 'costos.html', ic: 'coins', k: 'p_costos', d: 'd_costos', g: 'g_almacen', roles: [ADM, ENC, ALM], alias: ['finanzas', 'conteo', 'inventario de almacen', 'spare parts report', 'costo', 'compras', 'avg cost'] }, // (v84) conteo de finanzas y costos
     { id: 'herramientas', href: 'herramientas.html', ic: 'hammer', k: 'p_herramientas', d: 'd_herramientas', g: 'g_almacen', roles: [ADM, ENC, SUP, TEC, ALM, RH] },
-    { id: 'criticos', href: 'criticos.html', ic: 'shield', k: 'p_criticos', d: 'd_criticos', g: 'g_gestion', roles: [ADM, ENC, SUP], alias: ['equipos criticos', 'criticidad', 'contingencia', 'linea unica', 'repuestos criticos', 'critical assets', 'contingency'] }, // (v79) equipos críticos, preventivo y repuestos
     { id: 'analisis', href: 'analisis.html', ic: 'chart', k: 'p_analisis', d: 'd_analisis', g: 'g_gestion', roles: MANT },
-    { id: 'incentivos', href: 'incentivos.html', ic: 'coins', k: 'p_incentivos', d: 'd_incentivos', g: 'g_gerencia', roles: [ADM] },
+    { id: 'habilidades', href: 'habilidades.html', ic: 'award', k: 'p_habilidades', d: 'd_habilidades', g: 'g_gestion', roles: MANT, alias: ['competencias', 'certificaciones', 'skills', 'capacitacion'] },
+    { id: 'costos', href: 'costos.html', ic: 'receipt', k: 'p_costos', d: 'd_costos', g: 'g_gerencia', roles: [ADM, ENC, ALM], alias: ['finanzas', 'conteo', 'inventario de almacen', 'spare parts report', 'costo', 'compras', 'avg cost'] }, // (v84) conteo de finanzas y costos
     { id: 'rentabilidad', href: 'rentabilidad.html', ic: 'pie', k: 'p_rentabilidad', d: 'd_rentabilidad', g: 'g_gerencia', roles: [ADM] },
     { id: 'capex', href: 'capex.html', ic: 'briefcase', k: 'p_capex', d: 'd_capex', g: 'g_gerencia', roles: [ADM, ENC] },
+    { id: 'incentivos', href: 'incentivos.html', ic: 'coins', k: 'p_incentivos', d: 'd_incentivos', g: 'g_gerencia', roles: [ADM] },
     { id: 'admin', href: 'admin.html', ic: 'users', k: 'p_admin', d: 'd_admin', g: 'g_admin', roles: [ADM] },
+    { id: 'etiquetas', href: 'etiquetas-qr.html', ic: 'qr', k: 'p_etiquetas', d: 'd_etiquetas', g: 'g_admin', roles: [ADM, ENC, SUP] },
     { id: 'guia', href: 'guia.html', ic: 'book', k: 'p_guia', d: 'd_guia', g: 'g_ayuda', roles: TODOS },
     { id: 'todo', href: 'index.html#todo', ic: 'grid', k: 'p_todo', g: 'g_ayuda', roles: [ADM, ENC, SUP, TEC, ALM, RH] },
   ];
-  const GRUPOS = ['g_operacion', 'g_equipos', 'g_almacen', 'g_gestion', 'g_gerencia', 'g_admin', 'g_ayuda']; // (v83) Gerencia: incentivos, rentabilidad y CAPEX (costos), aparte del trabajo diario
+  const GRUPOS = ['g_operacion', 'g_equipos', 'g_almacen', 'g_gestion', 'g_gerencia', 'g_admin', 'g_ayuda']; // (v86) Trabajo diario · Equipos · Almacén · Indicadores · Gerencia y costos · Administración · Ayuda (v83) Gerencia: incentivos, rentabilidad y CAPEX (costos), aparte del trabajo diario
   const paginasDelRol = () => PAGINAS.filter(p => tiene(p.roles));
   const ACCESO = {}; PAGINAS.forEach(p => { ACCESO[p.href.split('#')[0]] = ACCESO[p.href.split('#')[0]] || p.roles; });
   ACCESO['inventario.html'] = ACCESO['almacen.html']; // nombre viejo del módulo Almacén

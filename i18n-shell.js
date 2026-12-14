@@ -22,7 +22,7 @@
     d_incentivos: 'Cumplimiento semanal por técnico', d_rentabilidad: 'Costo de mantener cada máquina', d_capex: 'Proyectos de inversión',
     d_admin: 'Usuarios, naves, respaldo y uso del plan', d_guia: 'Cómo usar la app según tu puesto',
     // grupos del menú
-    g_operacion: 'Operación', g_equipos: 'Equipos', g_almacen: 'Almacén y herramientas', g_gestion: 'Gestión y reportes', g_gerencia: 'Gerencia y costos', g_admin: 'Administración', g_ayuda: 'Ayuda',
+    g_operacion: 'Trabajo diario', g_equipos: 'Equipos', g_almacen: 'Almacén y herramientas', g_gestion: 'Indicadores y personal', g_gerencia: 'Gerencia y costos', g_admin: 'Administración', g_ayuda: 'Ayuda',
     // barra superior y Más
     menu: 'Menú', mas: 'Más', avisos: 'Avisos', buscar: 'Buscar', cerrar: 'Cerrar', sinConexion: 'Sin conexión', tema: 'Tema',
     tema_claro: 'Claro', tema_oscuro: 'Oscuro', tema_auto: 'Auto', tema_sol: 'Sol',
@@ -85,7 +85,7 @@
     d_almacen: "Spare parts, requests, movements and purchasing", d_repuestos: 'Every spare part of each machine, with a pivot table', d_costos: 'Finance stock count, purchasing and job costs', d_herramientas: 'Assigned tools and audits', d_analisis: 'MTBF, risk and performance',
     d_incentivos: 'Weekly compliance per technician', d_rentabilidad: 'Cost of keeping each machine', d_capex: 'Investment projects',
     d_admin: 'Users, plants, backup and plan usage', d_guia: 'How to use the app for your role',
-    g_operacion: 'Operations', g_equipos: 'Assets', g_almacen: 'Storeroom and tools', g_gestion: 'Management and reports', g_gerencia: 'Leadership and costs', g_admin: 'Administration', g_ayuda: 'Help',
+    g_operacion: 'Daily work', g_equipos: 'Assets', g_almacen: 'Storeroom and tools', g_gestion: 'Indicators and people', g_gerencia: 'Leadership and costs', g_admin: 'Administration', g_ayuda: 'Help',
     menu: 'Menu', mas: 'More', avisos: 'Alerts', buscar: 'Search', cerrar: 'Close', sinConexion: 'Offline', tema: 'Theme',
     tema_claro: 'Light', tema_oscuro: 'Dark', tema_auto: 'Auto', tema_sol: 'Sun',
     sync_ok: 'Online', sync_ok_d: 'Everything saved to the cloud', sync_guardando: 'Saving…', sync_previas: 'Uploading changes saved on this device', sync_off_d: 'What you save uploads by itself when signal returns', sync_pend: { one: '{n} change not uploaded', other: '{n} changes not uploaded' }, deshacer: 'Undo', nave: 'Plant', todasNaves: 'All plants', misNaves: 'My plants', todasNavesCorto: 'All', misNavesCorto: 'Mine',
@@ -140,7 +140,7 @@
     d_almacen: "Yedek parça, talepler, hareketler ve satın alma", d_repuestos: 'Her makinenin tüm yedek parçaları, pivot tabloyla', d_costos: 'Finans sayımı, satın alma ve iş maliyetleri', d_herramientas: 'Zimmetli aletler ve sayımlar', d_analisis: 'MTBF, risk ve performans',
     d_incentivos: 'Teknisyen bazında haftalık uyum', d_rentabilidad: 'Her makinenin bakım maliyeti', d_capex: 'Yatırım projeleri',
     d_admin: 'Kullanıcılar, tesisler, yedek ve plan kullanımı', d_guia: 'Görevine göre uygulamanın kullanımı',
-    g_operacion: 'Operasyon', g_equipos: 'Ekipman', g_almacen: 'Depo ve aletler', g_gestion: 'Yönetim ve raporlar', g_gerencia: 'Üst yönetim ve maliyetler', g_admin: 'Sistem yönetimi', g_ayuda: 'Yardım',
+    g_operacion: 'Günlük iş', g_equipos: 'Ekipman', g_almacen: 'Depo ve aletler', g_gestion: 'Göstergeler ve personel', g_gerencia: 'Üst yönetim ve maliyetler', g_admin: 'Sistem yönetimi', g_ayuda: 'Yardım',
     menu: 'Menü', mas: 'Daha fazla', avisos: 'Uyarılar', buscar: 'Ara', cerrar: 'Kapat', sinConexion: 'Çevrimdışı', tema: 'Tema',
     tema_claro: 'Açık', tema_oscuro: 'Koyu', tema_auto: 'Otomatik', tema_sol: 'Güneş',
     sync_ok: 'Bağlı', sync_ok_d: 'Her şey buluta kaydedildi', sync_guardando: 'Kaydediliyor…', sync_previas: 'Bu cihazda kaydedilen değişiklikler gönderiliyor', sync_off_d: 'Kaydettikleriniz sinyal gelince kendiliğinden gönderilir', sync_pend: { one: '{n} değişiklik gönderilmedi', other: '{n} değişiklik gönderilmedi' }, deshacer: 'Geri al', nave: 'Tesis', todasNaves: 'Tüm tesisler', misNaves: 'Tesislerim', todasNavesCorto: 'Tümü', misNavesCorto: 'Benim',

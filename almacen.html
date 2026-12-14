@@ -370,7 +370,7 @@
       <!-- Comparación con Maximo/SAP (28 sep 2026): costo unitario opcional —
            permite después calcular cuánto cuestan en repuestos las OTs y el
            valor total del inventario, sin obligar a llenarlo de una vez. -->
-      <div class="form-field"><label>Costo unitario (opcional)</label><input id="rp-precio" type="number" min="0" step="0.01" placeholder="Ej: 25.50"></div>
+      <div class="form-field" id="rp-precio-campo"><label>Costo unitario (opcional)</label><input id="rp-precio" type="number" min="0" step="0.01" placeholder="Ej: 25.50"></div>
       <div class="form-field"><label>Mínimo (alerta stock bajo)</label><input id="rp-min" type="number" min="0" placeholder="Ej: 5"></div>
       <div class="form-field"><label>Máximo (tope a comprar)</label><input id="rp-max" type="number" min="0" placeholder="Ej: 30"></div>
       <!-- (3 dic 2026, v79) días que tarda en llegar al pedirlo (Equipos críticos y mínimo sugerido) -->
@@ -814,6 +814,8 @@ async function loadDB(){
 // (5 oct 2026) saveDB() (subía el equipo completo) se quitó: ver txRepuestos().
 
 /* ═══════════════ HELPERS DE STOCK ═══════════════ */
+// (v86) Los técnicos y supervisores no ven costos: solo Administrador, Encargado y Almacén.
+const verCostos = () => typeof userHasRole === 'function' && userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO', 'ALMACEN');
 function stockStatus(p){
   if(p.q===null || p.q===undefined || p.q===''){ return 'nodata'; }
   const q = parseFloat(p.q);
@@ -1079,7 +1081,7 @@ function renderPartsTable(){
     return `
       <tr>
         <td>${(img || fotoId) ? `<img src="${fbEsc(img)}" ${fotoId ? `data-foto="${fbEsc(fotoId)}"` : ''} ${img ? '' : 'style="visibility:hidden"'} class="thumb" onclick="openLightboxRep(${p._idx})">` : `<div class="thumb-placeholder"><span data-icon="package"></span></div>`}</td>
-        <td class="part-name">${fbEsc(p.r)}${(p.pu!==null && p.pu!==undefined && p.pu!=='' && !isNaN(Number(p.pu))) ? `<div style="font-size:10.5px;color:var(--color-success-text);font-weight:600;">$${Number(p.pu).toFixed(2)} c/u</div>` : ''}</td>
+        <td class="part-name">${fbEsc(p.r)}${(verCostos() && p.pu!==null && p.pu!==undefined && p.pu!=='' && !isNaN(Number(p.pu))) ? `<div style="font-size:10.5px;color:var(--color-success-text);font-weight:600;">$${Number(p.pu).toFixed(2)} c/u</div>` : ''}</td>
         <td class="part-modelo">${fbEsc(p.t||'—')}</td>
         <td class="part-modelo">${fbEsc(p.m||'—')}</td>
         <td class="part-desc">${fbEsc(p.d||'—')}</td>
@@ -1483,6 +1485,7 @@ let tempImgData = null;
 let editingRepRef = null; // (5 oct 2026) repuesto en edición, por id (ver refRepuesto)
 
 function openRepuestoModal(idx){
+  document.getElementById('rp-precio-campo').style.display = verCostos() ? '' : 'none'; // (v86)
   editingRepIndex = (idx!=null) ? idx : null;
   editingRepRef = null;
   tempImgData = null;
@@ -1639,12 +1642,13 @@ async function saveRepuesto(){
     u: document.getElementById('rp-uso').value.trim(),
     q: qtyRaw==='' ? null : (parseFloat(qtyRaw)||0),
     cm: cmRaw==='' ? null : (parseFloat(cmRaw)||0),
-    pu: precioRaw==='' ? null : (parseFloat(precioRaw)||0),
+    pu: precioRaw==='' ? null : (parseFloat(precioRaw)||0), // sin permiso de costos se quita abajo (se queda el que tenía)
     min: minRaw==='' ? null : (parseFloat(minRaw)||0),
     max: maxRaw==='' ? null : (parseFloat(maxRaw)||0),
     te: (parseFloat(teRaw) > 0) ? Math.min(365, Math.max(1, Math.round(parseFloat(teRaw)))) : null, // vacío o 0 = no se sabe
     img: tempImgData || null,
   };
+  if (!verCostos()) delete obj.pu; // (v86) quien no ve costos no los cambia: {...actual, ...obj} conserva el costo guardado
   const e = getCurrentEquipo();
   if(!e) return;
   const ref = editingRepIndex!=null ? editingRepRef : null;
@@ -2074,7 +2078,7 @@ function filaMovimientoHtml(m, conEquipo){
       <td><span class="stock-badge ${tm[0]}">${tm[1]}</span></td>
       <td class="mono">${fbEsc(cant)}</td>
       <td class="mono">${fbEsc(m.quedaEn)}</td>
-      <td class="part-desc">${fbEsc(m.motivo||'—')}${m.otFolio ? `<div style="font-size:10.5px;color:var(--color-success-text);font-weight:600;">${fbEsc(m.otFolio)}${m.costoTotal!=null && !isNaN(Number(m.costoTotal))?' · $'+Number(m.costoTotal).toFixed(2):''}</div>` : ''}</td>
+      <td class="part-desc">${fbEsc(m.motivo||'—')}${m.otFolio ? `<div style="font-size:10.5px;color:var(--color-success-text);font-weight:600;">${fbEsc(m.otFolio)}${verCostos() && m.costoTotal!=null && !isNaN(Number(m.costoTotal))?' · $'+Number(m.costoTotal).toFixed(2):''}</div>` : ''}</td>
     </tr>`;
 }
 let _movRec = null, _movRecCargando = false;
