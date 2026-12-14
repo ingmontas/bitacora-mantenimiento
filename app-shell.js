@@ -53,6 +53,7 @@
     { id: 'herramientas', href: 'herramientas.html', ic: 'hammer', k: 'p_herramientas', d: 'd_herramientas', g: 'g_almacen', roles: [ADM, ENC, SUP, TEC, ALM, RH] },
     { id: 'analisis', href: 'analisis.html', ic: 'chart', k: 'p_analisis', d: 'd_analisis', g: 'g_gestion', roles: MANT },
     { id: 'habilidades', href: 'habilidades.html', ic: 'award', k: 'p_habilidades', d: 'd_habilidades', g: 'g_gestion', roles: MANT, alias: ['competencias', 'certificaciones', 'skills', 'capacitacion'] },
+    { id: 'direccion', href: 'direccion.html', ic: 'trend', k: 'p_direccion', d: 'd_direccion', g: 'g_gerencia', roles: [ADM, ENC], alias: ['reporte de direccion', 'gerencia', 'ceo', 'director', 'resumen mensual', 'management report', 'kpi'] }, // (v87) reporte de una página para la dirección
     { id: 'costos', href: 'costos.html', ic: 'receipt', k: 'p_costos', d: 'd_costos', g: 'g_gerencia', roles: [ADM, ENC, ALM], alias: ['finanzas', 'conteo', 'inventario de almacen', 'spare parts report', 'costo', 'compras', 'avg cost'] }, // (v84) conteo de finanzas y costos
     { id: 'rentabilidad', href: 'rentabilidad.html', ic: 'pie', k: 'p_rentabilidad', d: 'd_rentabilidad', g: 'g_gerencia', roles: [ADM] },
     { id: 'capex', href: 'capex.html', ic: 'briefcase', k: 'p_capex', d: 'd_capex', g: 'g_gerencia', roles: [ADM, ENC] },

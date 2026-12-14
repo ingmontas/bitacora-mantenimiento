@@ -88,6 +88,8 @@ button.rp-k[aria-pressed="true"] { outline: 2px solid var(--color-focus); outlin
 .rp-b .fill { height: 14px; border-radius: 0 4px 4px 0; background: var(--color-info); min-width: 2px; }
 .rp-b .n { font: 600 12.5px var(--font-mono); font-variant-numeric: tabular-nums; }
 .rp-mas { font-size: 12.5px; color: var(--color-muted); padding: 4px 6px; }
+/* (v87) lista larga: todas las barras en un recuadro con su propio desplazamiento */
+.rp-bars.scroll { max-height: 540px; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 .e-sin { --c: var(--color-danger); --t: var(--color-danger-text); --s: var(--color-danger-soft); }
 .e-bajo { --c: var(--color-warn); --t: var(--color-warn-text); --s: var(--color-warn-soft); }
 .e-ok { --c: var(--color-success); --t: var(--color-success-text); --s: var(--color-success-soft); }
@@ -250,13 +252,16 @@ function pintarKpis(V) {
 }
 
 // ── gráficos ──
+// (v87) con `top` se dibujan TODAS las barras; pasado ese número el recuadro se desplaza (antes se cortaba)
 function barras(box, dim, top) {
   const base = C.filtrar(ALL, F, dim), c = C.contar(base, dim).filter(x => dim === 'est' || x[1] > 0);
-  const vis = top ? c.slice(0, top) : c, max = Math.max(1, ...vis.map(x => x[1]));
+  const vis = c, max = Math.max(1, ...vis.map(x => x[1])), arriba = box.scrollTop;
+  box.classList.toggle('scroll', !!top && c.length > top);
   if (!vis.length) { box.innerHTML = `<div class="rp-empty">${esc(tx('Sin datos'))}</div>`; return; }
   box.innerHTML = vis.map(([v, n]) => `<button type="button" class="rp-b${dim === 'est' ? ' e-' + v : ''}${F[dim] === v ? ' sel' : ''}${F[dim] && F[dim] !== v ? ' dim' : ''}" data-d="${dim}" data-v="${esc(v)}" title="${esc(etq(dim, v))}: ${n}">
     <span class="nm">${esc(etq(dim, v))}</span><span class="tr"><span class="fill" style="width:${(n / max * 82).toFixed(1)}%"></span><span class="n">${nf(n)}</span></span></button>`).join('')
-    + (top && c.length > top ? `<div class="rp-mas">${esc(tx('+{n} más en la lista de arriba').replace('{n}', c.length - top))}</div>` : '');
+    + (top && c.length > top ? `<div class="rp-mas">${esc(tx('{n} en total · desliza para ver todas').replace('{n}', nf(c.length)))}</div>` : '');
+  box.scrollTop = arriba; // al filtrar se vuelve a dibujar: no saltar al principio
 }
 
 // ── tabla dinámica ──

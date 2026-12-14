@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="color-scheme" content="light dark"/>
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#0B2545"/>
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B131C"/>
+<link rel="manifest" href="manifest.json"/>
+<link rel="apple-touch-icon" href="icon-192.png"/>
+<title>Reporte de dirección — Mantenimiento 2026</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="firebase-init.js"></script>
+<script src="icons.js"></script>
+<script src="i18n.js"></script>
+<script src="i18n-common.js"></script>
+<script src="i18n-shell.js"></script>
+<script src="i18n-direccion.js"></script>
+<script src="filtros.js"></script>
+<script src="repuestos-calc.js"></script>
+<script src="costos-calc.js"></script>
+<script src="direccion-calc.js"></script>
+<script src="i18n-capex.js"></script>
+<script src="capex-calc.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="tema.css"/>
+<style>
+/* ═════════════════════════════════════════════════════════════════
+   REPORTE DE DIRECCIÓN — (dic 2026, v87)
+   Una página al mes para la gerencia, en el orden en que la lee un director:
+   mensaje clave → 3 números → tendencia → dónde se pierde → preventivo →
+   costos → riesgos → equipo humano → confianza en los datos → firmas.
+   Solo lee (no escribe nada). Administrador y Encargado.
+   ═════════════════════════════════════════════════════════════════ */
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+#dr { max-width: 1180px; margin: 0 auto; padding: 14px 14px 110px; display: grid; gap: 14px; }
+#dr > * { min-width: 0; }
+#dr [hidden] { display: none !important; }
+.dr-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; }
+.dr-top h1 { font-size: 22px; margin: 0; } .dr-top p { margin: 2px 0 0; color: var(--color-muted); font-size: 13.5px; }
+.dr-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.dr-ctl label { display: block; font-size: 12px; font-weight: 600; color: var(--color-muted); margin-bottom: 4px; }
+.dr-ctl input { min-height: 44px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-input-bg, var(--color-surface)); color: var(--color-text); font: 15px var(--font-sans); }
+.dr-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 16px; min-width: 0; break-inside: avoid; }
+.dr-card h2 { font-size: 15px; margin: 0 0 4px; display: flex; gap: 8px; align-items: baseline; }
+.dr-card h2 .n { font: 700 12px var(--font-mono); color: var(--color-muted); }
+.dr-sub { font-size: 12.5px; color: var(--color-muted); margin: 0 0 10px; }
+.dr-msg { border-left: 4px solid var(--color-primary); }
+.dr-msg ul { margin: 6px 0 0; padding-left: 20px; } .dr-msg li { margin: 4px 0; font-size: 14.5px; line-height: 1.45; }
+.dr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.dr-k { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 14px; break-inside: avoid; }
+.dr-k .l { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--color-muted); }
+.dr-k .v { font: 700 30px var(--font-mono); line-height: 1.15; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.dr-k .v.din { font-size: 22px; }
+.dr-k .s { font-size: 12.5px; color: var(--color-muted); margin-top: 2px; }
+.dr-fl { font: 700 12.5px var(--font-sans); white-space: nowrap; }
+.dr-fl.mejor { color: var(--color-success-text); } .dr-fl.peor { color: var(--color-danger-text); } .dr-fl.igual { color: var(--color-muted); }
+.dr-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 820px) { .dr-grid2 { grid-template-columns: 1fr; } }
+.dr-t { border-collapse: collapse; width: 100%; font-size: 13px; }
+.dr-t th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--color-muted); padding: 6px 8px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.dr-t td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.dr-t .n { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dr-scroll { overflow-x: auto; }
+.dr-bar { display: grid; grid-template-columns: minmax(110px, 30%) 1fr auto; gap: 8px; align-items: center; font-size: 13px; margin: 6px 0; }
+.dr-bar i { display: block; height: 14px; border-radius: 4px; background: var(--color-primary); min-width: 2px; }
+.dr-bar b { font: 600 12.5px var(--font-mono); white-space: nowrap; }
+.dr-c { display: inline-block; min-width: 20px; text-align: center; padding: 1px 6px; border-radius: 999px; font: 700 11px var(--font-sans); }
+.dr-c.A { background: var(--color-danger-soft); color: var(--color-danger-text); } .dr-c.B { background: var(--color-warn-soft); color: var(--color-warn-text); } .dr-c.C { background: var(--color-success-soft); color: var(--color-success-text); }
+.dr-meter { height: 12px; border-radius: 999px; background: var(--color-border); overflow: hidden; margin: 8px 0 4px; position: relative; }
+.dr-meter i { display: block; height: 100%; background: var(--color-primary); }
+.dr-meter s { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--color-text); text-decoration: none; }
+.dr-svg { width: 100%; height: auto; display: block; }
+.dr-svg text { font: 11px var(--font-sans); fill: var(--color-muted); }
+.dr-vacio { color: var(--color-muted); font-size: 13px; padding: 6px 0; }
+.dr-firmas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 30px; }
+.dr-firmas div { border-top: 1px solid var(--color-text); padding-top: 6px; font-size: 12.5px; text-align: center; }
+.dr-estado { font-size: 13px; color: var(--color-muted); }
+.dr-msg-err { padding: 10px 12px; border-radius: 10px; background: var(--color-danger-soft); color: var(--color-danger-text); font-size: 13.5px; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  :root, :root[data-theme="dark"] { --color-text: #16181D; --color-muted: #555B66; --color-surface: #fff; --color-border: #C9CDD4; }
+  body { background: #fff; color: #000; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #dr { max-width: none; padding: 0; gap: 10px; }
+  .dr-ctl, .vt-hdr, .vt-tabbar, .vt-side { display: none !important; }
+  .dr-card, .dr-k { border-color: #bbb; }
+  .dr-k .v { font-size: 24px; }
+}
+</style>
+</head>
+<body>
+<main id="dr">
+  <div class="dr-top">
+    <div><h1>Reporte de dirección</h1><p id="drSub">Mantenimiento · resumen del mes para la gerencia</p></div>
+    <div class="dr-ctl">
+      <div><label for="mes">Mes</label><input type="month" id="mes"/></div>
+      <button type="button" class="vt-btn" id="imprimir"><span data-icon="printer"></span> Imprimir / PDF</button>
+      <button type="button" class="vt-btn" id="xls"><span data-icon="download"></span> Excel</button>
+    </div>
+  </div>
+  <div id="estado" class="dr-estado">Cargando…</div>
+  <div id="cuerpo" hidden>
+    <div id="aviso" class="dr-msg-err" style="margin-bottom:14px" hidden>Este mes todavía no ha cerrado: las cifras son parciales y la comparación con el mes anterior no es justa.</div>
+    <section class="dr-card dr-msg"><h2>Mensaje clave del mes</h2><ul id="claves"></ul></section>
+    <div class="dr-kpis" id="kpis" style="margin-top:14px"></div>
+    <section class="dr-card" style="margin-top:14px"><h2><span class="n">1</span> Tendencia de 6 meses</h2><p class="dr-sub">Horas de máquina parada por falla (barras) y número de fallas (línea).</p><div id="tend"></div></section>
+    <div class="dr-grid2" style="margin-top:14px">
+      <section class="dr-card"><h2><span class="n">2</span> ¿Dónde se pierde?</h2><p class="dr-sub">Horas paradas por falla, por área.</p><div id="areas"></div></section>
+      <section class="dr-card"><h2><span class="n">3</span> Máquinas que más paran</h2><p class="dr-sub">Las 5 con más horas paradas por falla en el mes.</p><div id="maqs"></div></section>
+    </div>
+    <div class="dr-grid2" style="margin-top:14px">
+      <section class="dr-card"><h2><span class="n">4</span> ¿Se está previniendo?</h2><p class="dr-sub">Preventivos sobre el total de preventivos y correctivos. Meta de clase mundial: 80 %.</p><div id="prev"></div></section>
+      <section class="dr-card"><h2><span class="n">5</span> ¿Cuánto cuesta y cuánto hay?</h2><p class="dr-sub">Repuestos anotados en los trabajos, al costo promedio del último reporte de almacén. El almacén y lo que falta comprar son de hoy.</p><div id="costos"></div></section>
+    </div>
+    <section class="dr-card" style="margin-top:14px"><h2><span class="n">6</span> Riesgos</h2><p class="dr-sub">Lo que puede parar la planta el mes que viene.</p><div id="riesgos"></div></section>
+    <div class="dr-grid2" style="margin-top:14px">
+      <section class="dr-card"><h2><span class="n">7</span> Equipo de trabajo</h2><p class="dr-sub">Horas y trabajos por técnico (una OT con dos técnicos cuenta para los dos).</p><div id="tecs"></div></section>
+      <section class="dr-card"><h2><span class="n">8</span> Confianza en los datos</h2><p class="dr-sub">Trabajos completos: máquina, tipo y, si es falla, minutos de paro y de técnico.</p><div id="calidad"></div></section>
+    </div>
+    <section class="dr-card" style="margin-top:14px"><h2><span class="n">9</span> Proyectos y CAPEX</h2><p class="dr-sub">Proyectos del año fiscal, por estado.</p><div id="capex"></div></section>
+    <div class="dr-firmas"><div>Elaboró<br/>Mantenimiento</div><div>Revisó<br/>Gerencia de planta</div><div>Aprobó<br/>Dirección</div></div>
+  </div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => (typeof fbEsc === 'function' ? fbEsc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+const tx = s => (window.i18n && i18n.tx ? i18n.tx(s) : s);
+// Traduce la frase con los datos ya puestos, pero cambia los que llevan letras (nombres de máquinas, áreas)
+// por una marca neutra «#n» mientras traduce: así un nombre como «Línea de Reciclaje» no impide traducir
+// la frase ni se traduce él mismo. Las cifras van tal cual porque el traductor las reconoce.
+const fmt = (t, o) => { const marcas = []; let r = t.replace(/\{(\w+)\}/g, (x, k) => { const v = String(o[k] == null ? '' : o[k]); if (!/[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(v)) return v; marcas.push(v); return '#' + (marcas.length - 1); }); r = tx(r); return r.replace(/#(\d+)/g, (x, i) => (marcas[i] != null ? marcas[i] : x)); };
+const D = window.VTDireccion, C = window.VTCostos, R = window.VTRepuestos;
+const loc = () => (window.i18n && i18n.locale ? i18n.locale() : 'es-DO');
+const nf = (v, d) => v == null ? '—' : Number(v).toLocaleString(loc(), { maximumFractionDigits: d == null ? 1 : d });
+const rd = v => v == null ? '—' : 'RD$ ' + Number(v).toLocaleString(loc(), { maximumFractionDigits: 0 });
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const nomMes = m => { const [y, mm] = m.split('-').map(Number); return tx(MESES[mm - 1]) + ' ' + y; };
+const ESTADOS_ABIERTOS = ['pendiente', 'planificada', 'en_revision', 'rechazada', 'validada', 'en_atencion'];
+const ES_ADMIN = () => typeof userHasRole === 'function' && userHasRole('ADMINISTRADOR');
+
+let EQ = [], DATOS = null, CARGA = 0;
+
+// ══ datos (solo lecturas) ══
+async function cargar() {
+  const m = $('mes').value; if (!m) return;
+  const yo = ++CARGA;
+  $('estado').textContent = tx('Cargando…'); $('estado').hidden = false;
+  const meses = D.mesesAntes(m, 6), desde = meses[0] + '-01', hasta = m + '-' + String(D.diasMes(m)).padStart(2, '0');
+  const opc = (p, def) => p.then(x => x, () => def); // lo que falle (permiso, sin datos) no tumba el reporte
+  try {
+    const [ots, abiertas, reps, uni, paros, capex] = await Promise.all([
+      db.collection('ots').where('FECHA', '>=', desde).where('FECHA', '<=', hasta).get().then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))),
+      opc(db.collection('ots').where('estado', 'in', ESTADOS_ABIERTOS).get().then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))), []),
+      opc(db.collection('almacen_reportes').orderBy('mes', 'desc').limit(4).get().then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))), []),
+      opc(db.collection('almacen_uniones').get().then(s => { const o = {}; s.docs.forEach(d => { o[d.id] = d.data(); }); return o; }), {}),
+      ES_ADMIN() ? opc(db.collection('costos_config').doc('paros').get().then(s => (s.exists ? s.data() : null)), null) : Promise.resolve(null),
+      opc(db.collection('capex').where('anioFiscal', '==', Number(m.slice(0, 4))).get().then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))), null),
+    ]);
+    if (yo !== CARGA) return;
+    DATOS = { m, ots, abiertas, reps, uni, paros, capex };
+    pintar();
+  } catch (e) { if (yo === CARGA) $('estado').innerHTML = `<div class="dr-msg-err">${esc(fmt('No se pudo leer: {e}', { e: e.message }))}</div>`; }
+}
+
+// ══ pintar ══
+function pintar() {
+  if (!DATOS) return;
+  const { m, ots, abiertas, reps, uni, paros, capex } = DATOS;
+  // máquinas de la nave: todas para el historial (también las dadas de baja); solo las activas para contar equipos A y repuestos
+  const eqNave = EQ.filter(e => typeof fbEquipoEnNave !== 'function' || fbEquipoEnNave(e));
+  const eqs = eqNave.filter(e => e.activo !== false);
+  const idsNave = new Set(eqNave.map(e => e.id));
+  const enNave = o => (o.equipoId && EQ.some(e => e.id === o.equipoId)) ? idsNave.has(o.equipoId) : (typeof fbEnNave !== 'function' || fbEnNave(o));
+  const F = D.filas(ots.filter(enNave), EQ);
+  const nA = eqs.filter(e => e.criticidad === 'A').length;
+  const T = D.tendencia(F, m, 6, nA), act = T[5], ant = T[4];
+  const P = D.pareto(F, m), rep = D.repetidas(F, m), tec = D.tecnicos(F, m), cal = D.calidad(F, m);
+  // costos con el último reporte de almacén
+  let costo = null, alm = null, comprasA = [];
+  if (reps.length) {
+    const ult = reps[0], items = C.completarCostos(ult, reps.slice(1));
+    const filasRep = R.aplanar(eqs, e => e.planta || '');
+    const U = C.unir(filasRep, items, uni);
+    const otsMes = ots.filter(o => String(o.FECHA).slice(0, 7) === m && enNave(o));
+    const eqPor = new Map(EQ.map(e => [e.id, e]));
+    costo = C.costoTrabajos(otsMes, filasRep, items, U, o => D.areaDe((eqPor.get(o.equipoId) || {}).localidad, o.LINEA_EQUIPO, o.EQUIPO));
+    alm = { mes: ult.mes, ...C.totales(items) };
+    const critDe = new Map(eqs.map(e => [e.nombre, e.criticidad]));
+    comprasA = C.resumen(filasRep, items, U, C.consumoMensual(reps), {}).filter(p => (p.est === 'sin' || p.est === 'bajo') && p.maquinas.some(n => critDe.get(n) === 'A'));
+  }
+  const porHora = paros && Number(paros.porHora) > 0 ? Number(paros.porHora) : null;
+  const viejas = abiertas.filter(enNave).map(o => { const c = o.createdAt && o.createdAt.toDate ? o.createdAt.toDate() : (o.createdAt && typeof o.createdAt.seconds === 'number' ? new Date(o.createdAt.seconds * 1000) : (/^\d{4}-\d\d-\d\d/.test(String(o.fechaReporte || '')) ? new Date(String(o.fechaReporte).slice(0, 10) + 'T12:00:00') : null)); return { o, dias: c ? Math.floor((Date.now() - c) / 864e5) : null }; }).filter(x => x.dias != null && x.dias > 30).sort((a, b) => b.dias - a.dias);
+
+  $('drSub').textContent = fmt('Mantenimiento · {m}', { m: nomMes(m) }) + (typeof fbNaveTexto === 'function' ? ' · ' + tx(fbNaveTexto()) : '');
+  $('estado').hidden = true; $('cuerpo').hidden = false;
+  const hoyM = (typeof fbHoy === 'function' ? fbHoy() : new Date().toISOString()).slice(0, 7);
+  $('aviso').hidden = m < hoyM; // el mes en curso no ha cerrado: las cifras y la comparación son parciales
+
+  // ── mensaje clave: 3 frases que un director lee en 10 segundos ──
+  const claves = [];
+  if (ant.corr) { const d = Math.round((act.corr - ant.corr) / ant.corr * 100); claves.push(fmt(d <= 0 ? 'Las fallas bajaron {d} % contra el mes anterior ({a} → {b}).' : 'Las fallas subieron {d} % contra el mes anterior ({a} → {b}).', { d: Math.abs(d), a: ant.corr, b: act.corr })); }
+  if (P.areas[0]) claves.push(fmt('Donde más se pierde: {a}, con {h} h paradas ({p} % del total).', { a: tx(P.areas[0].k), h: nf(P.areas[0].horas), p: P.areas[0].pct }));
+  if (P.maquinas[0]) claves.push(fmt('Máquina que más paró: {e}, {n} fallas y {h} h.', { e: P.maquinas[0].k, n: P.maquinas[0].n, h: nf(P.maquinas[0].horas) }));
+  if (act.pctPrev != null) claves.push(fmt(act.pctPrev >= 80 ? 'El preventivo está en {p} %: cumple la meta de 80 %.' : 'El preventivo está en {p} %, lejos de la meta de 80 %: hoy se repara más de lo que se previene.', { p: act.pctPrev }));
+  if (comprasA.length) claves.push(fmt('{n} repuestos de equipos críticos A están agotados o bajo el mínimo.', { n: comprasA.length }));
+  if (cal.pct != null && cal.pct < 80) claves.push(fmt('Solo el {p} % de los trabajos está completo: los números de este reporte se quedan cortos.', { p: cal.pct }));
+  $('claves').innerHTML = claves.map(t => `<li>${esc(t)}</li>`).join('') || `<li>${esc(tx('Sin trabajos registrados en el mes.'))}</li>`;
+
+  // ── 3 números grandes (+ los de apoyo) ──
+  const fl = (a, b, menos) => { const f = D.flecha(a, b, menos); return f ? ` <span class="dr-fl ${f}">${f === 'igual' ? '=' : (a > b ? '▲' : '▼')} ${esc(tx(f === 'mejor' ? 'mejor' : f === 'peor' ? 'peor' : 'igual'))}</span>` : ''; };
+  const k = (l, v, s, din) => `<div class="dr-k"><div class="l">${esc(tx(l))}</div><div class="v${din ? ' din' : ''}">${v}</div><div class="s">${s}</div></div>`;
+  $('kpis').innerHTML =
+    k('Horas paradas por falla', nf(act.horasParo), esc(fmt('{n} fallas · antes {h} h', { n: act.corr, h: nf(ant.horasParo) })) + fl(act.horasParo, ant.horasParo, true))
+    + k('Tiempo en marcha equipos A', act.dispA == null ? '—' : nf(act.dispA) + '%', esc(fmt('{n} equipos A · {h} h paradas por falla, sobre el calendario', { n: nA, h: nf(act.horasParoA) })) + fl(act.dispA, ant.dispA, false))
+    + k('Preventivo', act.pctPrev == null ? '—' : act.pctPrev + '%', esc(fmt('{p} preventivos · {c} correctivos · meta 80 %', { p: act.prev, c: act.corr })) + fl(act.pctPrev, ant.pctPrev, false))
+    + k('Costo de repuestos', costo ? rd(costo.total) : '—', esc(costo ? fmt('{n} trabajos con repuestos', { n: costo.trabajos.length }) : tx('sube el reporte de almacén')), true)
+    + k('Horas de técnico', nf(act.horasTec, 0), esc(fmt('tiempo promedio de reparación {h} h', { h: nf(act.mttrH) })))
+    + (porHora ? k('Dinero perdido por paros', rd(act.horasParo * porHora), esc(fmt('a {v} por hora parada', { v: rd(porHora) })), true) : '');
+
+  // ── tendencia (SVG) ──
+  const W = 640, H = 200, pad = 28, maxH = Math.max(1, ...T.map(x => x.horasParo)), maxN = Math.max(1, ...T.map(x => x.corr)), bw = (W - pad * 2) / T.length;
+  const y = v => H - pad - v / maxH * (H - pad * 2), yN = v => H - pad - v / maxN * (H - pad * 2);
+  $('tend').innerHTML = `<svg class="dr-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(tx('Tendencia de 6 meses'))}">`
+    + T.map((x, i) => `<rect x="${pad + i * bw + bw * .2}" y="${y(x.horasParo)}" width="${bw * .6}" height="${H - pad - y(x.horasParo)}" rx="3" fill="${i === 5 ? 'var(--color-primary)' : 'var(--color-border-strong)'}"><title>${esc(nomMes(x.mes))}: ${nf(x.horasParo)} h</title></rect><text x="${pad + i * bw + bw / 2}" y="${y(x.horasParo) - 4}" text-anchor="middle">${nf(x.horasParo, 0)} h</text><text x="${pad + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle">${esc(tx(MESES[Number(x.mes.slice(5)) - 1]).slice(0, 3))}</text>`).join('')
+    + `<polyline fill="none" stroke="var(--color-danger)" stroke-width="2.5" points="${T.map((x, i) => `${pad + i * bw + bw / 2},${yN(x.corr)}`).join(' ')}"/>`
+    + T.map((x, i) => `<circle cx="${pad + i * bw + bw / 2}" cy="${yN(x.corr)}" r="4" fill="var(--color-danger)"><title>${x.corr} ${esc(tx('fallas'))}</title></circle>`).join('') + '</svg>'
+    + `<div class="dr-scroll"><table class="dr-t"><thead><tr><th>${esc(tx('Mes'))}</th><th class="n">${esc(tx('Fallas'))}</th><th class="n">${esc(tx('Horas paradas'))}</th><th class="n">${esc(tx('Reparación prom. (h)'))}</th><th class="n">${esc(tx('Preventivo'))}</th><th class="n">${esc(tx('Marcha A'))}</th></tr></thead><tbody>`
+    + T.map(x => `<tr><td>${esc(nomMes(x.mes))}</td><td class="n">${x.corr}</td><td class="n">${nf(x.horasParo)}</td><td class="n">${nf(x.mttrH)}</td><td class="n">${x.pctPrev == null ? '—' : x.pctPrev + '%'}</td><td class="n">${x.dispA == null ? '—' : nf(x.dispA) + '%'}</td></tr>`).join('') + '</tbody></table></div>';
+
+  // ── dónde se pierde ──
+  const maxA = Math.max(1, ...P.areas.map(a => a.min));
+  $('areas').innerHTML = P.areas.length ? P.areas.slice(0, 8).map(a => `<div class="dr-bar"><span>${esc(tx(a.k))}</span><i style="width:${Math.max(2, a.min / maxA * 100)}%"></i><b>${nf(a.horas)} h · ${a.pct}%</b></div>`).join('') : `<div class="dr-vacio">${esc(tx('Sin fallas en el mes.'))}</div>`;
+  $('maqs').innerHTML = P.maquinas.length ? `<table class="dr-t"><thead><tr><th>${esc(tx('Máquina'))}</th><th>${esc(tx('Crit.'))}</th><th class="n">${esc(tx('Fallas'))}</th><th class="n">${esc(tx('Horas'))}</th><th class="n">%</th></tr></thead><tbody>`
+    + P.maquinas.slice(0, 5).map(x => `<tr><td>${esc(x.k)}<div class="dr-sub" style="margin:0">${esc(tx(x.area))}</div></td><td>${x.crit ? `<span class="dr-c ${x.crit}">${x.crit}</span>` : '—'}</td><td class="n">${x.n}</td><td class="n">${nf(x.horas)}</td><td class="n">${x.pct}</td></tr>`).join('') + '</tbody></table>' : `<div class="dr-vacio">${esc(tx('Sin fallas con máquina anotada.'))}</div>`;
+
+  // ── preventivo ──
+  $('prev').innerHTML = act.pctPrev == null ? `<div class="dr-vacio">${esc(tx('Sin preventivos ni correctivos en el mes.'))}</div>`
+    : `<div style="font:700 34px var(--font-mono)">${act.pctPrev}%</div><div class="dr-meter"><i style="width:${act.pctPrev}%"></i><s style="left:80%"></s></div><div class="dr-sub">${esc(fmt('{p} preventivos y {c} correctivos. La raya marca la meta de 80 %.', { p: act.prev, c: act.corr }))}</div>`
+    + `<table class="dr-t"><tbody>${T.map(x => `<tr><td>${esc(nomMes(x.mes))}</td><td class="n">${x.pctPrev == null ? '—' : x.pctPrev + '%'}</td></tr>`).join('')}</tbody></table>`;
+
+  // ── costos y almacén ──
+  $('costos').innerHTML = !costo ? `<div class="dr-vacio">${esc(tx('Todavía no hay un reporte de almacén. Súbelo en Almacén y costos para ver costos aquí.'))}</div>`
+    : `<table class="dr-t"><tbody>
+      <tr><td>${esc(tx('Repuestos usados en el mes'))}</td><td class="n"><b>${rd(costo.total)}</b></td></tr>
+      <tr><td>${esc(tx('Repuestos anotados sin costo'))}</td><td class="n">${costo.sinCosto.length}</td></tr>
+      <tr><td>${esc(fmt('Valor del almacén ({m})', { m: alm.mes }))}</td><td class="n">${rd(alm.valor)}</td></tr>
+      <tr><td>${esc(tx('Repuestos de equipos A por comprar'))}</td><td class="n">${comprasA.length} · ${rd(comprasA.reduce((s, p) => s + (p.valor || 0), 0))}</td></tr></tbody></table>`
+      + (costo.porArea.length ? `<div class="dr-sub" style="margin-top:10px">${esc(tx('Por área'))}</div>` + costo.porArea.slice(0, 5).map(a => `<div class="dr-bar"><span>${esc(tx(a.k))}</span><i style="width:${Math.max(2, a.total / Math.max(1, costo.porArea[0].total) * 100)}%"></i><b>${rd(a.total)}</b></div>`).join('') : '');
+
+  // ── riesgos ──
+  const lista = (t, L, f, vacio) => `<div style="margin-bottom:12px"><b>${esc(tx(t))}</b> <span class="dr-fl ${L.length ? 'peor' : 'mejor'}">${L.length}</span>${L.length ? `<table class="dr-t" style="margin-top:4px"><tbody>${L.slice(0, 6).map(f).join('')}</tbody></table>${L.length > 6 ? `<div class="dr-sub">${esc(fmt('y {n} más', { n: L.length - 6 }))}</div>` : ''}` : `<div class="dr-vacio">${esc(tx(vacio))}</div>`}</div>`;
+  $('riesgos').innerHTML = `<div class="dr-grid2">`
+    + `<div>${lista('Repuestos de equipos A agotados o bajo el mínimo', comprasA, p => `<tr><td>${esc(p.d)}<div class="dr-sub" style="margin:0">${esc(p.maquinas.slice(0, 2).join(', '))}</div></td><td class="n">${nf(p.q, 0)} / ${nf(p.min, 0)}</td></tr>`, reps.length ? 'Ninguno.' : 'Sin reporte de almacén.')}`
+    + `${lista('Fallas repetidas (misma máquina, 30 días)', rep, x => `<tr><td>${esc(x.equipo)}</td><td>${x.crit ? `<span class="dr-c ${x.crit}">${x.crit}</span>` : ''}</td><td class="n">${x.n} · ${nf(x.horas)} h</td></tr>`, 'Ninguna.')}</div>`
+    + `<div>${lista('Trabajos abiertos con más de 30 días', viejas, x => `<tr><td>${esc(x.o.folio || x.o.id)} · ${esc(x.o.equipoNombre || x.o.EQUIPO || '')}</td><td class="n">${x.dias} ${esc(tx('días'))}</td></tr>`, 'Ninguno.')}</div></div>`;
+
+  // ── equipo de trabajo ──
+  $('tecs').innerHTML = tec.length ? `<table class="dr-t"><thead><tr><th>${esc(tx('Técnico'))}</th><th class="n">${esc(tx('Trabajos'))}</th><th class="n">${esc(tx('Correctivos'))}</th><th class="n">${esc(tx('Preventivos'))}</th><th class="n">${esc(tx('Horas'))}</th></tr></thead><tbody>`
+    + tec.map(t => `<tr><td>${esc(t.k)}</td><td class="n">${t.n}</td><td class="n">${t.corr}</td><td class="n">${t.prev}</td><td class="n">${nf(t.horas)}</td></tr>`).join('') + '</tbody></table>' : `<div class="dr-vacio">${esc(tx('Sin trabajos con técnico anotado.'))}</div>`;
+
+  // ── calidad de datos ──
+  $('calidad').innerHTML = cal.total ? `<div style="font:700 34px var(--font-mono)">${cal.pct}%</div><div class="dr-meter"><i style="width:${cal.pct}%;background:${cal.pct >= 90 ? 'var(--color-success)' : cal.pct >= 70 ? 'var(--color-warn)' : 'var(--color-danger)'}"></i></div>`
+    + `<div class="dr-sub">${esc(fmt('{a} de {b} trabajos completos.', { a: cal.completos, b: cal.total }))}</div><table class="dr-t"><tbody>`
+    + [['Sin máquina identificada', cal.sinMaquina], ['Sin tipo de mantenimiento', cal.sinTipo], ['Fallas sin minutos de paro o de técnico', cal.sinMinutos], ['Fallas sin repuestos anotados', cal.sinRepuestos]].map(([l, n]) => `<tr><td>${esc(tx(l))}</td><td class="n">${n}</td></tr>`).join('') + '</tbody></table>'
+    : `<div class="dr-vacio">${esc(tx('Sin trabajos en el mes.'))}</div>`;
+
+  // ── CAPEX ──
+  if (!capex) $('capex').innerHTML = `<div class="dr-vacio">${esc(tx('No se pudieron leer los proyectos.'))}</div>`;
+  else {
+    const PF = calcPortafolio(capex), por = PF.porEstado;
+    const EST = [['borrador', 'Borrador'], ['enviado', 'Enviado'], ['en_espera', 'En espera'], ['aprobado', 'Aprobado'], ['en_ejecucion', 'En ejecución'], ['cerrado', 'Cerrado'], ['rechazado', 'Rechazado'], ['cancelado', 'Cancelado']];
+    $('capex').innerHTML = capex.length ? `<div class="dr-kpis">${EST.filter(([e]) => por[e]).map(([e, l]) => `<div class="dr-k"><div class="l">${esc(tx(l))}</div><div class="v">${por[e]}</div></div>`).join('')}</div><table class="dr-t" style="margin-top:10px"><tbody><tr><td>${esc(tx('Solicitado'))}</td><td class="n">${rd(PF.sol.DOP)}</td></tr><tr><td>${esc(tx('Aprobado'))}</td><td class="n">${rd(PF.apr.DOP)}</td></tr><tr><td>${esc(tx('Gastado real'))}</td><td class="n">${rd(PF.real.DOP)}</td></tr></tbody></table>`
+      : `<div class="dr-vacio">${esc(tx('Sin proyectos este año.'))}</div>`;
+  }
+  window.__dr = { T, P, rep, tec, cal, costo, comprasA, viejas, alm };
+}
+
+// ══ Excel: los mismos números del reporte ══
+function excel() {
+  if (!window.__dr) return;
+  const { T, P, rep, tec, cal, comprasA, viejas } = window.__dr, m = DATOS.m;
+  const c = a => a.map(([t, w]) => ({ t: tx(t), w }));
+  fbExportar({ nombre: fbNombreArchivo('reporte-direccion', [], m), hojas: [
+    { nombre: 'Tendencia', titulo: tx('Reporte de dirección') + ' · ' + nomMes(m), columnas: c([['Mes', 14], ['Fallas', 9], ['Horas paradas', 13], ['Reparación prom. (h)', 16], ['Preventivo %', 12], ['Marcha A %', 11], ['Horas de técnico', 15]]), filas: T.map(x => [x.mes, x.corr, x.horasParo, x.mttrH, x.pctPrev, x.dispA, x.horasTec]) },
+    { nombre: 'Por área', titulo: tx('Horas paradas por falla, por área'), columnas: c([['Área', 26], ['Fallas', 9], ['Horas', 10], ['%', 7]]), filas: P.areas.map(a => [tx(a.k), a.n, a.horas, a.pct]) },
+    { nombre: 'Máquinas', titulo: tx('Máquinas que más paran'), columnas: c([['Máquina', 36], ['Área', 20], ['Crit.', 7], ['Fallas', 9], ['Horas', 10], ['%', 7]]), filas: P.maquinas.map(x => [x.k, tx(x.area), x.crit, x.n, x.horas, x.pct]) },
+    { nombre: 'Riesgos', titulo: tx('Riesgos'), columnas: c([['Tipo', 30], ['Detalle', 44], ['Dato', 16]]), filas: [].concat(comprasA.map(p => [tx('Repuesto de equipo A'), p.d, nf(p.q, 0) + ' / ' + nf(p.min, 0)]), rep.map(x => [tx('Falla repetida'), x.equipo, x.n + ' · ' + x.horas + ' h']), viejas.map(x => [tx('Abierto > 30 días'), (x.o.folio || x.o.id) + ' · ' + (x.o.equipoNombre || x.o.EQUIPO || ''), x.dias + ' ' + tx('días')])) },
+    { nombre: 'Técnicos', titulo: tx('Equipo de trabajo'), columnas: c([['Técnico', 28], ['Trabajos', 10], ['Correctivos', 12], ['Preventivos', 12], ['Horas', 10]]), filas: tec.map(t => [t.k, t.n, t.corr, t.prev, t.horas]) },
+    { nombre: 'Datos', titulo: tx('Confianza en los datos'), columnas: c([['Indicador', 40], ['Valor', 12]]), filas: [[tx('Trabajos completos %'), cal.pct], [tx('Sin máquina identificada'), cal.sinMaquina], [tx('Sin tipo de mantenimiento'), cal.sinTipo], [tx('Fallas sin minutos de paro o de técnico'), cal.sinMinutos], [tx('Fallas sin repuestos anotados'), cal.sinRepuestos]] },
+  ] });
+}
+
+// pintar de nuevo (nave, idioma, máquinas) sin dejar la página a medias si algo falla
+function repintar() { try { pintar(); } catch (e) { $('estado').hidden = false; $('estado').innerHTML = `<div class="dr-msg-err">${esc(fmt('No se pudo leer: {e}', { e: e.message }))}</div>`; } }
+$('mes').onchange = cargar;
+$('imprimir').onclick = () => window.print();
+$('xls').onclick = excel;
+window.addEventListener('idioma-cambiado', repintar);
+
+window.fbReady.then(() => {
+  // por defecto: el mes anterior (el que ya cerró); los primeros días del mes no tienen datos completos
+  const h = (typeof fbHoy === 'function' ? fbHoy() : new Date().toISOString().slice(0, 10)), d = new Date(Number(h.slice(0, 4)), Number(h.slice(5, 7)) - 2, 1);
+  $('mes').value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  if (typeof fbOnNaveCambio === 'function') fbOnNaveCambio(repintar);
+  // primero las máquinas: sin ellas no hay filtro por nave, ni equipos A, ni calidad de datos
+  let primera = true;
+  fbEscucharEquipos(snap => {
+    EQ = snap.docs.map(x => ({ id: x.id, ...(x.data() || {}) }));
+    if (primera) { primera = false; cargar(); } else if (DATOS) repintar();
+  }, e => { if (primera) { primera = false; $('estado').innerHTML = `<div class="dr-msg-err">${esc(fmt('No se pudo leer: {e}', { e: (e && e.message) || 'equipos' }))}</div>`; } });
+}).catch(() => {});
+</script>
+</body>
+</html>
