@@ -51,6 +51,8 @@
     ayuda: 'Ayuda', masEnGuia: 'Más en la Guía',
     // Equipo 360
     e_estado: 'Estado ahora', e_parada: 'Máquina parada', e_aviso: 'Aviso abierto', e_operando: 'Sin avisos abiertos', e_desde: 'desde {h}',
+    // (v88) franja: avisos que el filtro de nave deja fuera
+    fuera_t: { one: 'Hay {n} aviso abierto fuera de {nave}', other: 'Hay {n} avisos abiertos fuera de {nave}' }, fuera_t_paradas: { one: 'Hay {n} aviso de máquina parada fuera de {nave}', other: 'Hay {n} avisos de máquina parada fuera de {nave}' }, fuera_parada: 'parada desde {h}', fuera_falla: 'con falla desde {h}', fuera_mas: { one: 'y {n} máquina más', other: 'y {n} máquinas más' }, fuera_ver: 'Ver todas las naves', fuera_verMis: 'Ver todas mis naves',
     e_ultimo: 'Último trabajo', e_nunca: 'Sin trabajos registrados', e_ck: 'Checklist', e_ckProx: 'Próximo {f}', e_ckHoy: 'Toca hoy',
     e_ckVencido: { one: 'Vencido hace {n} día', other: 'Vencido hace {n} días' }, e_ckSin: 'Sin frecuencia', e_loto: 'LOTO abierto',
     e_rca: 'RCA pendiente', e_docs: 'Documentos', e_amef: 'AMEF', e_nDocs: { one: '{n} documento', other: '{n} documentos' }, e_pend: 'Trabajo pendiente', e_tend: 'Tendencias', e_tendOk: 'Lecturas dentro del rango', e_crit: 'Criticidad', e_elec: 'Alimentación eléctrica', e_elecNo: 'Sin registrar en el unifilar', e_elecInt: 'Interruptor {i}',
@@ -107,6 +109,7 @@
     c_hoy: 'Today', c_historial: 'History', c_ots: 'Orders', c_horometro: 'Hour meter', c_config: 'Settings',
     ayuda: 'Help', masEnGuia: 'More in the Guide',
     e_estado: 'Status now', e_parada: 'Machine stopped', e_aviso: 'Open alert', e_operando: 'No open alerts', e_desde: 'since {h}',
+    fuera_t: { one: 'There is {n} open alert outside {nave}', other: 'There are {n} open alerts outside {nave}' }, fuera_t_paradas: { one: 'There is {n} stopped-machine alert outside {nave}', other: 'There are {n} stopped-machine alerts outside {nave}' }, fuera_parada: 'stopped since {h}', fuera_falla: 'faulty since {h}', fuera_mas: { one: 'and {n} more machine', other: 'and {n} more machines' }, fuera_ver: 'See all plants', fuera_verMis: 'See all my plants',
     e_ultimo: 'Last job', e_nunca: 'No jobs recorded', e_ck: 'Checklist', e_ckProx: 'Next {f}', e_ckHoy: 'Due today',
     e_ckVencido: { one: 'Overdue by {n} day', other: 'Overdue by {n} days' }, e_ckSin: 'No frequency set', e_loto: 'LOTO open',
     e_rca: 'RCA pending', e_docs: 'Documents', e_amef: 'FMEA', e_nDocs: { one: '{n} document', other: '{n} documents' }, e_pend: 'Pending work', e_tend: 'Trends', e_tendOk: 'Readings within range', e_crit: 'Criticality', e_elec: 'Power supply', e_elecNo: 'Not in the single-line diagram', e_elecInt: 'Breaker {i}',
@@ -162,6 +165,7 @@
     c_hoy: 'Bugün', c_historial: 'Geçmiş', c_ots: 'İş emirleri', c_horometro: 'Saat sayacı', c_config: 'Ayarlar',
     ayuda: 'Yardım', masEnGuia: 'Kılavuzda daha fazlası',
     e_estado: 'Şu anki durum', e_parada: 'Makine duruyor', e_aviso: 'Açık uyarı', e_operando: 'Açık uyarı yok', e_desde: '{h} itibarıyla',
+    fuera_t: { one: '{nave} dışında {n} açık uyarı var', other: '{nave} dışında {n} açık uyarı var' }, fuera_t_paradas: { one: '{nave} dışında {n} duran makine uyarısı var', other: '{nave} dışında {n} duran makine uyarısı var' }, fuera_parada: '{h} itibarıyla duruyor', fuera_falla: '{h} itibarıyla arızalı', fuera_mas: { one: 've {n} makine daha', other: 've {n} makine daha' }, fuera_ver: 'Tüm tesisleri gör', fuera_verMis: 'Tüm tesislerimi gör',
     e_ultimo: 'Son iş', e_nunca: 'Kayıtlı iş yok', e_ck: 'Kontrol listesi', e_ckProx: 'Sonraki {f}', e_ckHoy: 'Bugün yapılmalı',
     e_ckVencido: { one: '{n} gün gecikti', other: '{n} gün gecikti' }, e_ckSin: 'Sıklık tanımlı değil', e_loto: 'LOTO açık',
     e_rca: 'Kök neden analizi bekliyor', e_docs: 'Belgeler', e_amef: 'HTEA', e_nDocs: { one: '{n} belge', other: '{n} belge' }, e_pend: 'Bekleyen iş', e_tend: 'Eğilimler', e_tendOk: 'Okumalar aralık içinde', e_crit: 'Kritiklik', e_elec: 'Elektrik beslemesi', e_elecNo: 'Tek hat şemasında kayıtlı değil', e_elecInt: 'Şalter {i}',

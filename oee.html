@@ -56,6 +56,9 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
 .oe-paro .t small { display: block; color: var(--color-muted); font-size: 12.5px; margin-top: 2px; }
 .oe-paro .reloj { font: 600 20px var(--font-mono); min-width: 74px; text-align: right; }
 .oe-paro .vt-btn { flex: 0 0 auto; }
+#oeFuera:not(:empty) { margin-top: 12px; }
+/* (v88) parada por falla en el celular: nombre y reloj arriba, el botón abajo a lo ancho */
+@media (max-width: 520px) { .oe-paro[data-falla] { flex-wrap: wrap; } .oe-paro[data-falla] .t { flex: 1 1 50%; } .oe-paro[data-falla] .vt-btn { flex: 1 1 100%; } }
 .oe-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 @media (min-width: 760px) { .oe-tiles { grid-template-columns: 1.4fr 1fr 1fr 1fr; } }
 .oe-tiles.oe-tiles3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } /* (v71) TEEP y paros */
@@ -146,9 +149,10 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
   <!-- AHORA -->
   <section class="oe-sec on" id="sec-ahora">
     <button type="button" class="vt-btn cta oe-big" id="oeNuevoParo"><span data-icon="stop"></span>Registrar paro</button>
+    <div id="oeFuera"></div>
     <p class="oe-note">Anota cuando la máquina se detiene por algo que no es una falla: falta de material, cambio de producto, comida… Si la máquina se dañó, repórtala como falla en <a href="reportar.html">Reportar</a>: ese tiempo entra solo.</p>
     <div class="oe-card" style="margin-top:12px">
-      <h2>Paros abiertos</h2>
+      <h2>Máquinas paradas ahora</h2>
       <div id="oeAbiertos"><div class="vt-empty">Cargando…</div></div>
     </div>
   </section>
@@ -331,19 +335,53 @@ async function terminar(p) {
 }
 
 // ══════ Ahora ══════
+// (v88) Las máquinas paradas por falla están en los avisos (/ots), no en /paros. Antes esta pantalla decía
+// "No hay máquinas paradas ahora" con avisos de máquina parada sin atender. Aquí solo se enseñan: el aviso
+// se atiende en Trabajos y el cálculo del OEE no cambia. Producción no puede leer todas las OT (reglas).
+let FALLAS = null, FALLAS_ERR = ''; // null = todavía sin leer
+function oirFallas() {
+  if (!ES_MANT) return;
+  db.collection('ots').where('maquinaParada', '==', true).where('estado', 'in', ['pendiente', 'en_atencion']).onSnapshot(s => {
+    FALLAS = s.docs.map(x => Object.assign({ id: x.id }, x.data())).filter(fbEsAvisoAbierto); FALLAS_ERR = '';
+    pintarAhora();
+  }, e => { FALLAS_ERR = (e && e.message) || 'error'; pintarAhora(); });
+}
+const desdeTxt = ini => tx('desde') + ' ' + i18n.fmtDesde(String(ini).slice(0, 10), String(ini).slice(11, 16));
+// Reloj de una falla: sin el tope de 14 días que usa el cálculo del OEE; desde un día, en días y horas.
+function relojFalla(ini) {
+  const m = Math.max(0, Math.floor(Date.now() / 60000) - C.minutosDe(ini));
+  return m >= 1440 ? Math.floor(m / 1440) + ' d ' + Math.floor(m % 1440 / 60) + ' h' : reloj(m);
+}
+// Una fila por máquina (varios avisos de la misma parada no son varias máquinas), con el reloj del primero.
+function filaFalla(g) {
+  const o = g[0], ini = o.fechaReporte && o.horaParada ? o.fechaReporte + 'T' + o.horaParada : '', at = g.find(x => x.estado === 'en_atencion' && x.asignadoA);
+  return `<div class="oe-paro noplan" data-falla="${esc(o.equipoId || '')}"><div class="t" style="cursor:default"><b>${esc((EQ.get(o.equipoId) || {}).nombre || o.equipoNombre || '—')}</b><small>${esc(tx('Falla de máquina (mantenimiento)'))}${ini ? ' · ' + esc(desdeTxt(ini)) : ''}${g.length > 1 ? ' · ' + esc(tx('{n} avisos').replace('{n}', g.length)) : ''} · ${esc(at ? at.asignadoA : tx('nadie la ha tomado'))}</small></div>
+      ${ini ? `<div class="reloj" data-ini="${esc(ini)}">${relojFalla(ini)}</div>` : ''}<a class="vt-btn" href="bitacora.html#avisos">${esc(tx('Ver aviso'))}</a></div>`;
+}
 function pintarAhora() {
   const l = ABIERTOS.filter(enMiNave).sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
-  const b = $('oeBadge'); b.textContent = l.length; b.style.display = l.length ? '' : 'none';
-  if (!l.length) { $('oeAbiertos').innerHTML = `<div class="vt-empty">${ic('check-circle')} ${esc(tx('No hay máquinas paradas ahora.'))}</div>`; return; }
-  $('oeAbiertos').innerHTML = l.map(p => {
+  const fallas = fbAvisosPorMaquina((FALLAS || []).filter(enMiNave));
+  // máquinas distintas: una con paro anotado y con aviso de falla sale en dos filas, pero es una sola
+  const b = $('oeBadge'), n = new Set(l.map(p => p.equipoId).concat(fallas.map(g => g[0].equipoId || g[0].id))).size; b.textContent = n; b.style.display = n ? '' : 'none';
+  $('oeFuera').innerHTML = fbHtmlAvisosFuera(FALLAS);
+  const sinLeer = FALLAS_ERR ? `<div class="oe-aviso">${esc(tx('No se pudo leer si hay máquinas paradas por falla: {e}').replace('{e}', FALLAS_ERR))}</div>` : '';
+  if (!n) {
+    const txt = !ES_MANT ? 'No hay paros abiertos. Las máquinas paradas por falla se ven en Mis reportes.' : FALLAS_ERR ? 'No hay paros abiertos.' : FALLAS === null ? 'Cargando…' : 'No hay máquinas paradas ahora.';
+    $('oeAbiertos').innerHTML = sinLeer + `<div class="vt-empty">${txt === 'Cargando…' ? '' : ic('check-circle') + ' '}${esc(tx(txt))}</div>`; return;
+  }
+  $('oeAbiertos').innerHTML = sinLeer + fallas.map(filaFalla).join('') + l.map(p => {
     const c = C.CAT[p.categoria] || {};
-    return `<div class="oe-paro ${c.clase || ''}" data-id="${esc(p.id)}"><div class="t"><b>${esc(nombreEq(p.equipoId) || p.equipo)}</b><small>${esc(tx(c.t || ''))} · ${esc(tx('desde'))} ${esc(String(p.inicio).slice(11, 16))}${p.creadoPor ? ' · ' + esc(p.creadoPor) : ''}</small></div>
+    return `<div class="oe-paro ${c.clase || ''}" data-id="${esc(p.id)}"><div class="t"><b>${esc(nombreEq(p.equipoId) || p.equipo)}</b><small>${esc(tx(c.t || ''))} · ${esc(desdeTxt(p.inicio))}${p.creadoPor ? ' · ' + esc(p.creadoPor) : ''}</small></div>
       <div class="reloj" data-ini="${esc(p.inicio)}">${reloj(C.minParo(p))}</div><button type="button" class="vt-btn pri" data-fin="${esc(p.id)}">${ic('check')}${esc(tx('Terminó'))}</button></div>`;
   }).join('');
   $('oeAbiertos').querySelectorAll('[data-fin]').forEach(btn => btn.onclick = () => { const p = ABIERTOS.find(x => x.id === btn.dataset.fin); if (p) { btn.disabled = true; terminar(p); } });
   $('oeAbiertos').querySelectorAll('.oe-paro .t').forEach(t => t.onclick = () => { const p = ABIERTOS.find(x => x.id === t.parentNode.dataset.id); if (p && (ES_SUP || p.creadoPorUid === window.currentUser.uid)) abrirParo(p); });
 }
-setInterval(() => document.querySelectorAll('#oeAbiertos .reloj').forEach(r => { r.textContent = reloj(C.minParo({ estado: 'abierto', inicio: r.dataset.ini })); }), 20000);
+let DIA_PINTADO = hoyF();
+setInterval(() => {
+  if (DIA_PINTADO !== hoyF() && window.currentUser) { DIA_PINTADO = hoyF(); pintarAhora(); return; } // pasó la medianoche: "desde 22:10" necesita el día
+  document.querySelectorAll('#oeAbiertos .reloj').forEach(r => { r.textContent = r.closest('[data-falla]') ? relojFalla(r.dataset.ini) : reloj(C.minParo({ estado: 'abierto', inicio: r.dataset.ini })); });
+}, 20000);
 
 // ══════ Turno ══════
 let TURNO = lsGet('oeTurno') || '1';
@@ -585,6 +623,7 @@ window.fbReady.then(async () => {
   ponTurno(TURNO);
   if (typeof fbOnNaveCambio === 'function') fbOnNaveCambio(() => location.reload());
   oirAbiertos();
+  oirFallas();
   const h = (location.hash || '').slice(1);
   irSec(['turno', 'oee', 'historial'].includes(h) ? h : 'ahora');
   if (h === 'turno' || SEC === 'turno') llenarTurno();

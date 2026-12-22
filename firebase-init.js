@@ -963,6 +963,45 @@ function fbNaveTexto() {
   return fbMisNaves() ? 'Mis naves' : 'Todas las naves';
 }
 
+// ── (v88) Lo que esconde el filtro de nave ──
+// Con una nave elegida arriba, un aviso abierto de otra nave no salía en ninguna pantalla.
+// Hoy, Trabajos → Avisos y Paros y OEE enseñan una franja con lo que quedó fuera, usando los avisos
+// que ya leyeron (0 lecturas extra). Solo cuenta naves que la persona puede ver.
+// Aviso abierto = falla reportada por producción o por el QR que nadie ha cerrado (un proyecto no es un aviso).
+const fbEsAvisoAbierto = o => ['operador', 'qr'].includes(o.origen) && ['pendiente', 'en_atencion'].includes(o.estado) && o.tipoReporte !== 'proyecto';
+function fbAvisosFuera(docs) {
+  if (!fbNaveActiva()) return [];
+  return (docs || []).filter(o => fbEsAvisoAbierto(o) && !fbEnNave(o) && fbNavePermitida(fbNaveDe(o)));
+}
+// Avisos agrupados por máquina: [[el que manda, …los demás], …]. Primero las paradas y, entre ellas, la más vieja.
+function fbAvisosPorMaquina(l) {
+  const parada = o => o.maquinaParada === true, inicio = o => (o.fechaReporte || '9999') + 'T' + (o.horaParada || ''); // sin fecha, al final
+  const g = new Map();
+  l.slice().sort((a, b) => parada(b) - parada(a) || inicio(a).localeCompare(inicio(b)))
+    .forEach(o => { const k = o.equipoId || o.equipoNombre || o.id; if (g.has(k)) g.get(k).push(o); else g.set(k, [o]); });
+  return [...g.values()];
+}
+function fbHtmlAvisosFuera(docs) {
+  const l = fbAvisosFuera(docs);
+  if (!l.length || !window.i18n) return '';
+  const T = (k, p) => i18n.t('shell.fuera_' + k, p), TN = (k, n, p) => i18n.tn('shell.fuera_' + k, n, p);
+  const icono = n => (window.VTIcons ? VTIcons.icon(n) : '');
+  const parada = o => o.maquinaParada === true;
+  const filas = fbAvisosPorMaquina(l).map(g => g[0]), grave = filas.some(parada);
+  const linea = o => {
+    const h = i18n.fmtDesde(o.fechaReporte, o.horaParada);
+    return `<li><b>${fbEsc(o.equipoNombre || o.EQUIPO || '—')}</b> · ${fbEsc(fbNaveDe(o))}${h ? ' · ' + fbEsc(T(parada(o) ? 'parada' : 'falla', { h })) : ''}</li>`;
+  };
+  return `<section class="vt-fuera${grave ? ' danger' : ''}" role="status" data-vt-fuera="${l.length}">${icono(grave ? 'stop' : 'alert')}<div><b class="vt-fuera-t">${fbEsc(TN(l.every(parada) ? 't_paradas' : 't', l.length, { nave: fbNaveActiva() }))}</b>`
+    + `<ul>${filas.slice(0, 3).map(linea).join('')}${filas.length > 3 ? `<li>${fbEsc(TN('mas', filas.length - 3))}</li>` : ''}</ul></div>`
+    + `<button type="button" class="vt-btn" data-fb-verfuera>${fbEsc(T(fbMisNaves() ? 'verMis' : 'ver'))}</button></section>`;
+}
+document.addEventListener('click', e => {
+  if (!(e.target.closest && e.target.closest('[data-fb-verfuera]'))) return;
+  fbSetNaveActiva('todas');
+  if (window.VTShell) VTShell.pintar(); // el nombre de la nave en la barra de arriba
+});
+
 // /plantas: NO se lee aquí (0 lecturas extra). La lista sale de la copia que
 // dejan en el celular las pantallas que ya leen /plantas (Bitácora la escucha
 // en vivo, Inventario y Administración la leen al abrir sus formularios) y,

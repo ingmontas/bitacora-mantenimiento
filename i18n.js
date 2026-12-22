@@ -154,6 +154,18 @@
     return df({ hour: '2-digit', minute: '2-digit', hourCycle: lang === 'en' ? 'h12' : 'h23' }).format(d);
   }
   function fmtDateTime(x) { const d = aDate(x); return d ? fmtDate(d) + ' ' + fmtTime(d) : '—'; }
+  // (v88) Desde cuándo está pasando algo: si empezó hoy, la hora; si empezó otro día, también el día
+  // ("16 dic 07:41"; con el año si no es este). `fecha` puede faltar en datos viejos: queda solo la hora.
+  function fmtDesde(fecha, hora) {
+    const d = aDate(fecha), h = hora ? fmtTime(hora) : '';
+    const hh = h === '—' ? '' : h;
+    if (!d) return hh;
+    const hoy = new Date();
+    if (hh && d.toDateString() === hoy.toDateString()) return hh;
+    // sin guion y con espacios que no se cortan: en el celular "16-dic" se partía en dos líneas
+    const f = fmtDate(d, d.getFullYear() === hoy.getFullYear() ? 'dayMonth' : 'medium').replace(/[-\s]+/g, '\u00a0');
+    return hh ? f + '\u00a0' + hh : f;
+  }
   const _rf = {};
   function fmtRel(x, ahora) {
     const d = aDate(x); if (!d) return '—';
@@ -538,7 +550,7 @@
 
   // ── Exportar ──
   const api = { LANGS, LOCALES, NOMBRES, t, tn, has, registrar, cargar, getLang, setLang, locale, applyI18n, selector,
-    fmtNum, fmtMoney, fmtPct, fmtDate, fmtTime, fmtDateTime, fmtRel, aDate, revisar, faltan, dicts, _drenar: drenar,
+    fmtNum, fmtMoney, fmtPct, fmtDate, fmtTime, fmtDateTime, fmtDesde, fmtRel, aDate, revisar, faltan, dicts, _drenar: drenar,
     registrarFrases, tx, txHtml, sinTraducir, frases: FR, traducirPantalla: domTodo, cargarPantalla, modsPagina,
     // texto en español de un nodo ya traducido (para quien reescribe la pantalla, p. ej. las ayudas "?")
     fuente: n => { const r = n && TXT.get(n); return r && n.data === r[1] ? r[0] : (n ? n.data : ''); } };

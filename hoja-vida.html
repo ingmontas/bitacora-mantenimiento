@@ -752,7 +752,7 @@ function renderE360() {
   // Estado ahora
   let st;
   if (!listo) st = `<div class="e360-st">${e3i('clock')}<span>${esc(E3('e_cargando'))}</span></div>`;
-  else if (av) st = `<div class="e360-st ${parada ? 'parada' : 'aviso'}" data-e360="estado">${e3i(parada ? 'stop' : 'siren')}<span>${esc(E3(parada ? 'e_parada' : 'e_aviso'))}${av.horaParada ? ' · ' + esc(E3('e_desde', { h: av.horaParada })) : ''}<small>${typeof traductor !== 'undefined' ? traductor.html(av, 'descripcionFalla', { col: 'ots' }) : esc(av.descripcionFalla || '')}${av.folio ? ' · <span class="mono">' + esc(av.folio) + '</span>' : ''}</small></span></div>`;
+  else if (av) st = `<div class="e360-st ${parada ? 'parada' : 'aviso'}" data-e360="estado">${e3i(parada ? 'stop' : 'siren')}<span>${esc(E3(parada ? 'e_parada' : 'e_aviso'))}${av.horaParada ? ' · ' + esc(E3('e_desde', { h: window.i18n && i18n.fmtDesde ? i18n.fmtDesde(av.fechaReporte, av.horaParada) : av.horaParada })) : ''}<small>${typeof traductor !== 'undefined' ? traductor.html(av, 'descripcionFalla', { col: 'ots' }) : esc(av.descripcionFalla || '')}${av.folio ? ' · <span class="mono">' + esc(av.folio) + '</span>' : ''}</small></span></div>`;
   else st = `<div class="e360-st ok" data-e360="estado">${e3i('check-circle')}<span>${esc(E3('e_operando'))}</span></div>`;
   // Acciones
   const puedeCapex = userHasRole('ADMINISTRADOR', 'ENCARGADO_MANTENIMIENTO');

@@ -260,7 +260,7 @@
     .nf-title { font-size: 20px; font-weight: 700; color: var(--text); min-width: 0; }
     .nf-sub { font-size: 13px; color: var(--muted); margin: -4px 2px 8px; }
     .nf-sub:empty { display: none; }
-    .fecha-chip { position: relative; display: flex; align-items: center; gap: 6px; margin: 0; flex-shrink: 0; min-height: 44px; padding: 0 12px; border-radius: 10px; background: var(--navy); color: #fff; font-family: var(--mono); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; cursor: pointer; }
+    .fecha-chip { position: relative; display: flex; align-items: center; gap: 6px; margin: 0; flex-shrink: 0; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--color-border-strong); background: var(--color-surface-2); color: var(--color-text); font-family: var(--mono); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; cursor: pointer; }
     .fecha-chip input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; min-height: 0; padding: 0; border: none; cursor: pointer; }
     .fecha-chip svg { opacity: .75; }
     .nf-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px; }
@@ -719,6 +719,8 @@
     <!-- (28 oct 2026) Permisos de trabajo: por autorizar (Supervisor+) y mis bloqueos abiertos -->
     <div id="seg-avisos"></div>
     <!-- (v3 etapa 3a) Los trabajos asignados (míos y de todos) están en la sección Asignados -->
+    <!-- (v88) Avisos que el filtro de nave deja fuera -->
+    <div id="avisos-fuera"></div>
     <div id="avisos-lista"></div>
     <!-- (23 oct 2026) Solo Administrador: avisos y OTs anuladas -->
     <div id="anuladas-wrap" style="display:none">
@@ -1638,7 +1640,7 @@ function setModoForm(modo, aviso) {
     ab.style.display = '';
   } else if (modo === 'aviso' && aviso) {
     ab.innerHTML = `<div class="h"><span class="k">${aviso.origen === 'qr' ? 'Aviso por QR' : 'Aviso de producción'}</span><span class="f">${esc(aviso.folio || '')}</span></div>
-      <div class="d">“${esc(aviso.descripcionFalla || '—')}” — ${esc(aviso.creadoPor || '—')}${aviso.horaParada ? ' · parada desde ' + esc(aviso.horaParada) : ''}</div>
+      <div class="d">“${esc(aviso.descripcionFalla || '—')}” — ${esc(aviso.creadoPor || '—')}${aviso.horaParada ? ' · parada desde ' + esc(avDesde(aviso)) : ''}</div>
       <button type="button" class="c" onclick="cancelEdit()">Cancelar</button>`;
     ab.style.display = '';
   } else { ab.style.display = 'none'; ab.innerHTML = ''; }
@@ -3312,6 +3314,8 @@ function avMinDesde(fecha, hora) {
   return Math.max(0, Math.round((Date.now() - new Date(y, m - 1, d, hh, mm).getTime()) / 60000));
 }
 const avFmt = m => m == null ? '—' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+// (v88) Desde cuándo, con el día si no fue hoy. Si el celular todavía tiene el i18n.js anterior, solo la hora.
+const avDesde = r => (window.i18n && i18n.fmtDesde ? i18n.fmtDesde(r.fechaReporte, r.horaParada) : r.horaParada);
 function avMiNombre() {
   try { const t = msTecnicoDelUsuario(msListaTecnicos()); if (t) return t; } catch (e) {}
   return (window.currentUserRole && window.currentUserRole.nombre) || (window.currentUser && window.currentUser.email) || 'Técnico';
@@ -3426,6 +3430,7 @@ function renderAvisos() {
   renderAsignadosTodos();
   const nMios = 0;
   renderAnuladasWrap();
+  document.getElementById('avisos-fuera').innerHTML = typeof fbHtmlAvisosFuera === 'function' ? fbHtmlAvisosFuera(_docsAvisosAbiertos) : ''; // (v88)
   const cab = nMios ? '<div class="av-sec"><span data-icon="siren"></span> Paradas y fallas de producción</div>' : '';
   const orden = { pendiente: 0, en_atencion: 1 };
   const reincAv = new Map(avisos.map(a => [a.id, reincDeAviso(a)])); // (v82) una vez por pintada
@@ -3463,7 +3468,7 @@ function renderAvisos() {
       <div class="av-top"><div><div class="av-eq">${esc(eq.nombre || '—')} ${critBadge(critDeAviso(r))}${fbReincBadge(critDeAviso(r), reincAv.get(r.id))}</div><div class="av-meta"><span data-icon="pin"></span> ${esc(eq.localidad || '—')} · ${esc(r.folio || '')} · reportó ${esc(r.creadoPor || '—')}</div>${badgeDup}</div>
         <div class="av-timer ${min != null && min >= 30 ? 'tarde' : ''}">${r.maquinaParada ? '<span data-icon="stop"></span> parada' : '<span data-icon="alert"></span> falla'}<b>${avFmt(min)}</b></div></div>
       <div class="av-desc">${typeof traductor !== 'undefined' ? traductor.html(r, 'descripcionFalla', { col: 'ots' }) : esc(r.descripcionFalla || '')}</div>
-      <div class="av-meta" style="margin-bottom:10px;">${r.prioridad ? 'Prioridad ' + esc(r.prioridad) + ' · ' : ''}${r.horaParada ? 'desde ' + esc(r.horaParada) : ''}${r.estado === 'en_atencion' ? ` · <b style="color:var(--color-primary-text)"><span data-icon="wrench"></span> ${mio ? 'Lo estás atendiendo' : 'Atendiendo: ' + esc(r.asignadoA || '—')}${r.horaLlegada ? ' desde ' + esc(r.horaLlegada) : ''}</b>` : ''}</div>
+      <div class="av-meta" style="margin-bottom:10px;">${r.prioridad ? 'Prioridad ' + esc(r.prioridad) + ' · ' : ''}${r.horaParada ? 'desde ' + esc(avDesde(r)) : ''}${r.estado === 'en_atencion' ? ` · <b style="color:var(--color-primary-text)"><span data-icon="wrench"></span> ${mio ? 'Lo estás atendiendo' : 'Atendiendo: ' + esc(r.asignadoA || '—')}${r.horaLlegada ? ' desde ' + esc(r.horaLlegada) : ''}</b>` : ''}</div>
       ${r.estado === 'en_atencion' && mio ? segLineaAviso(r) : ''}
       ${acciones}
       ${btnAnular}
@@ -3759,7 +3764,7 @@ function loadStats() {
     document.getElementById('semana-bars').innerHTML = sems.map(([k,v])=>`
       <div class="bar-wrap">
         <div class="bar-label"><span>Sem ${Number(k.slice(5))} · ${k.slice(0,4)}</span><strong>${v}</strong></div>
-        <div class="bar-track"><div class="bar-fill" style="width:${(v/maxS*100).toFixed(1)}%;background:var(--navy)"></div></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${(v/maxS*100).toFixed(1)}%;background:var(--color-primary)"></div></div>
       </div>`).join('');
   }
 }

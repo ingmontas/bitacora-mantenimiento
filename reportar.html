@@ -583,6 +583,7 @@ function minDesde(fecha, hora) {
   return Math.round((Date.now() - new Date(y, m - 1, d, hh, mm).getTime()) / 60000);
 }
 const fmtMinR = m => m == null ? '' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+window.addEventListener('idioma-cambiado', () => renderEstado()); // (v88) las fechas van en el idioma elegido
 function renderEstado() {
   const abiertos = reportes.filter(reporteAbierto).length;
   const badge = document.getElementById('estado-badge');
@@ -615,7 +616,7 @@ function renderEstado() {
     const tipoTag = proy ? '<span class="tag tag-tipo-proyecto"><span data-icon="ruler"></span> Proyecto</span>' : '<span class="tag tag-tipo-falla"><span data-icon="alert"></span> Falla</span>';
     return `<div class="rep-row ${cls}">
       <div class="item-header"><div class="item-title">${escR(r.equipoNombre || r.EQUIPO || '—')}</div><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">${tipoTag}<span class="tag tag-prioridad-${escR(r.prioridad || 'media')}">${escR(r.folio || '')}</span></div></div>
-      <div class="item-sub">${r.equipoLocalidad ? '<span data-icon="pin"></span> ' + escR(r.equipoLocalidad) + ' · ' : ''}${proy ? 'reportado el ' + escR(ddmmR(fechaDe(r))) : (r.maquinaParada ? '<span data-icon="stop"></span> Parada' : '<span data-icon="alert"></span> Trabajando') + (r.horaParada ? ' desde ' + escR(r.horaParada) : '')} · reportó ${escR(r.creadoPor || '—')}</div>
+      <div class="item-sub">${r.equipoLocalidad ? '<span data-icon="pin"></span> ' + escR(r.equipoLocalidad) + ' · ' : ''}${proy ? 'reportado el ' + escR(ddmmR(fechaDe(r))) : (r.maquinaParada ? '<span data-icon="stop"></span> Parada' : '<span data-icon="alert"></span> Trabajando') + (r.horaParada ? ' desde ' + escR(i18n.fmtDesde ? i18n.fmtDesde(fechaDe(r), r.horaParada) : r.horaParada) : '')} · reportó ${escR(r.creadoPor || '—')}</div>
       <div class="item-sub" style="color:var(--text);margin-top:4px;">${escR(r.descripcionFalla || r.DESCRIPCION_FALLA || '')}</div>
       <div class="rep-estado ${cls}">${estado}</div>
       ${r.estado === 'completada' && r.DESCRIPCION_SOLUCION ? `<div class="rep-sol"><span data-icon="check"></span> ${escR(r.DESCRIPCION_SOLUCION)}</div>` : ''}

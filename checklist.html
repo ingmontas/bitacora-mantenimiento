@@ -134,6 +134,12 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     .item-row { background: var(--card); border-radius: 10px; padding: 13px; margin-bottom: 10px; border-left: 3px solid var(--border); cursor: pointer; }
     .item-row.due { border-left-color: var(--red); }
+    .item-row.hoy { border-left-color: var(--color-warn); } /* (v88) toca hoy: todavía no está vencido */
+    .ck-tag { margin-right: 6px; white-space: nowrap; }
+    .tag-hoy { background: var(--color-warn-soft); color: var(--color-warn-text); border: 1px solid var(--color-warn); }
+    .ck-grupo { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 14px; font-weight: 700; }
+    .ck-grupo:first-child { margin-top: 4px; }
+    .ck-grupo b { min-width: 24px; padding: 1px 8px; border-radius: 12px; background: var(--color-surface-2); font-size: 13px; text-align: center; }
     .item-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 4px; gap: 8px; }
     .item-title { font-weight: 700; font-size: 14px; }
     .item-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
@@ -186,7 +192,7 @@
       <div class="card" id="fUbicHoyCard" style="display:none;padding:10px;"><div id="fUbicHoy"></div></div>
       <div class="card">
         <div class="card-title">Hoy te toca</div>
-        <div class="card-sub">Vencidos o que vencen hoy</div>
+        <div class="card-sub">Primero los equipos críticos y los más atrasados</div>
         <div id="hoy-vencidos"></div>
       </div>
       <div class="card">
@@ -526,6 +532,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   window.addEventListener('online', updateHeaderStatus);
+  window.addEventListener('idioma-cambiado', () => { if (currentEquipos.length) renderHoy(); }); // (v88) las fechas van en el idioma elegido
   window.addEventListener('offline', updateHeaderStatus);
 });
 
@@ -673,26 +680,47 @@ function horometroVencido(e) {
   return horas !== null && horas >= e.checklistFrecuenciaHoras;
 }
 
+// (v88) Cómo está el checklist de un equipo. Antes todo lo de esta lista decía "Vencido", también lo
+// que tocaba hoy y lo que nunca se ha revisado. "Vencido" es solo si la fecha ya pasó o cumplió sus horas.
+// (Análisis sí cuenta como vencido lo que nunca se ha revisado; aquí va en su propio grupo.)
+const CK_ESTADOS = {
+  vencido: { grupo: 'Vencidos', fila: 'due', tag: 'tag-falla', txt: k => k.dias > 0 ? 'Vencido hace ' + k.dias + (k.dias === 1 ? ' día' : ' días') : 'Vencido' },
+  hoy: { grupo: 'Toca hoy', fila: 'hoy', tag: 'tag-hoy', txt: () => 'Toca hoy' },
+  nunca: { grupo: 'Sin primera revisión', fila: 'hoy', tag: 'tag-hoy', txt: () => 'Primera vez' },
+};
+function estadoCk(e) {
+  const f = Number(e.checklistFrecuenciaDias) || 0;
+  const prox = !f ? '' : e.checklistProximaFecha || (e.checklistUltimaFecha ? addDaysStr(e.checklistUltimaFecha, f) : '');
+  const dias = prox ? Math.round((fbParseFecha(todayStr()) - fbParseFecha(prox)) / 86400000) : null; // > 0 atrasado · 0 hoy · < 0 falta
+  const st = dias > 0 || horometroVencido(e) ? 'vencido' : dias === 0 ? 'hoy' : f && !prox ? 'nunca' : '';
+  const cuando = !f ? 'Sin frecuencia configurada' : !prox ? 'Nunca se ha revisado' : dias === 0 ? 'Próxima: hoy' : (dias > 0 ? 'Tocaba el ' : 'Próxima: ') + (i18n.fmtDesde ? i18n.fmtDesde(prox) : prox);
+  return { st, dias, cuando };
+}
+
 function renderHoy() {
   if (equipoSeleccionado) return; // el formulario está abierto, no repintar la lista debajo
-  const hoy = todayStr();
   const busca = (document.getElementById('hoy-buscar').value || '').trim().toLowerCase();
 
-  const vencidos = equiposDeNave().filter(enUbicHoy).filter(e =>
-    (e.checklistFrecuenciaDias && (!e.checklistProximaFecha || e.checklistProximaFecha <= hoy)) || horometroVencido(e)
-  );
+  // Dentro de cada grupo: primero los críticos (A, B, C) y luego los más atrasados
+  const orden = x => fbCritOrden(fbCritNivel(x.e)), atraso = x => Math.max(0, x.k.dias || 0);
+  const porHacer = equiposDeNave().filter(e => e.activo !== false && enUbicHoy(e)).map(e => ({ e, k: estadoCk(e) })).filter(x => x.k.st)
+    .sort((a, b) => orden(a) - orden(b) || atraso(b) - atraso(a) || String(a.e.nombre || '').localeCompare(String(b.e.nombre || ''), 'es', { numeric: true }));
   const wrapV = document.getElementById('hoy-vencidos');
-  wrapV.innerHTML = vencidos.length ? vencidos.map(e => itemRowHtml(e, true)).join('') :
+  wrapV.innerHTML = porHacer.length ? Object.keys(CK_ESTADOS).map(st => {
+    const l = porHacer.filter(x => x.k.st === st);
+    return l.length ? `<div class="ck-grupo" data-grupo="${st}"><span>${CK_ESTADOS[st].grupo}</span><b>${l.length}</b></div>` + l.map(x => itemRowHtml(x.e, x.k, true)).join('') : '';
+  }).join('') :
     `<div class="empty" style="padding:20px 10px;"><span class="emoji"><span data-icon="check-circle"></span></span><p>Ningún equipo tiene checklist vencido hoy.</p></div>`;
 
   const todos = equiposDeNave().filter(enUbicHoy).filter(e => !busca || (e.nombre || '').toLowerCase().includes(busca) || (e.localidad || '').toLowerCase().includes(busca));
   const wrapT = document.getElementById('hoy-todos');
-  wrapT.innerHTML = todos.length ? todos.map(e => itemRowHtml(e, false)).join('') :
+  wrapT.innerHTML = todos.length ? todos.map(e => itemRowHtml(e, estadoCk(e), false)).join('') :
     `<div class="empty" style="padding:20px 10px;"><p>No hay equipos que coincidan.</p></div>`;
 }
 
-function itemRowHtml(e, marcarVencido) {
-  const prox = e.checklistProximaFecha ? 'Próxima: ' + e.checklistProximaFecha : (e.checklistFrecuenciaDias ? 'Próxima: hoy' : 'Sin frecuencia configurada');
+function itemRowHtml(e, k, marcar) {
+  const m = marcar && CK_ESTADOS[k.st];
+  const tag = m ? `<span class="tag ${m.tag} ck-tag">${m.txt(k)}</span>` : '';
   let horometroTxt = '';
   if (e.checklistFrecuenciaHoras) {
     const horas = horasDesdeUltimoServicio(e);
@@ -701,16 +729,15 @@ function itemRowHtml(e, marcarVencido) {
       : ` · ${horas}/${e.checklistFrecuenciaHoras} h`;
   }
   return `
-    <div class="item-row${marcarVencido ? ' due' : ''}" onclick="abrirFormChecklist('${e.id}')">
+    <div class="item-row${m ? ' ' + m.fila : ''}" onclick="abrirFormChecklist('${e.id}')">
       <div class="item-header">
         <div class="item-title">${fbEsc(e.nombre || '(sin nombre)')}</div>
         <div style="display:flex;gap:6px;align-items:center;">
           ${typeof fbCritBadge === 'function' ? fbCritBadge(fbCritNivel(e)) : ''}
-          ${marcarVencido ? '<span class="tag tag-falla">Vencido</span>' : ''}
           <button type="button" class="btn btn-secondary btn-sm" style="width:auto;padding:5px 9px;" onclick="mostrarQrEquipo('${e.id}', event)" title="Ver código QR" aria-label="Código QR"><span data-icon="qr"></span></button>
         </div>
       </div>
-      <div class="item-sub">${e.localidad ? '<span data-icon="pin"></span> ' + fbEsc(e.localidad) + ' · ' : ''}${fbEsc(prox)}${fbEsc(horometroTxt)}</div>
+      <div class="item-sub">${tag}${e.localidad ? '<span data-icon="pin"></span> ' + fbEsc(e.localidad) + ' · ' : ''}${fbEsc(k.cuando)}${fbEsc(horometroTxt)}</div>
     </div>`;
 }
 

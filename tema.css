@@ -291,6 +291,17 @@ html.vt-shell body > #header { position: relative !important; top: auto !importa
 .vt-chip .vt-ico { width: 16px; height: 16px; color: var(--color-muted); }
 .vt-chip select { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; font-size: 16px; }
 .vt-chip span { overflow: hidden; text-overflow: ellipsis; }
+/* (v88) Trabajos, Checklist y Reportar ponen sus <label> en mayúsculas; la nave de arriba no es un campo */
+label.vt-chip { text-transform: none; letter-spacing: normal; margin: 0; }
+/* (v88) Avisos que el filtro de nave deja fuera */
+.vt-fuera { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 12px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--color-warn); border-radius: var(--radius-lg); background: var(--color-warn-soft); color: var(--color-warn-text); font-size: 14px; line-height: 1.45; }
+.vt-fuera.danger { border-color: var(--color-danger); background: var(--color-danger-soft); color: var(--color-danger-text); }
+.vt-fuera > .vt-ico { flex: 0 0 auto; margin-top: 1px; }
+.vt-fuera > div { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.vt-fuera-t { display: block; font-size: 15px; }
+.vt-fuera ul { list-style: none; margin: 4px 0 0; padding: 0; color: var(--color-text); }
+.vt-fuera li { margin-top: 2px; }
+.vt-fuera .vt-btn { flex: 0 0 auto; }
 .vt-off { display: none; align-items: center; gap: 4px; min-height: 26px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--color-warn-soft); color: var(--color-warn-text); font: 600 11.5px var(--font-sans); white-space: nowrap; }
 html.vt-offline .vt-off { display: inline-flex; }
 /* Estado de sincronización (v3 etapa 3b): Conectado · Guardando… · Sin conexión (+ cambios sin subir).

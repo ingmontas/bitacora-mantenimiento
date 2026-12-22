@@ -6,9 +6,11 @@
 // con límite, sin orden ni índices compuestos; el resultado se guarda 3 minutos
 // en sessionStorage (volver a Hoy dentro de ese tiempo no lee nada).
 // Técnico, primera vez: ~10–20 lecturas (presupuesto ≤ 25). Repetir: 0 (+1 del usuario al abrir la página).
-//   ots            estado in [pendiente, en_atencion] (+ planificada, rechazada, en_revision para supervisión)  límite 20 / 40
+//   ots            origen in [operador, qr], estado == pendiente · estado == en_atencion (avisos)             límite 40 (supervisión 60) / 30
+//   ots            estado in [pendiente, planificada, rechazada, en_revision] (supervisión)                    límite 60
 //   ots            asignadoA == yo, estado in [planificada, rechazada]                                          límite 15
 //   equipos        checklistProximaFecha <= hoy (o la copia del catálogo en el celular: 0 lecturas)           límite 20
+//   equipos        checklistProximaFecha <= hoy (supervisión, v88: siempre del servidor)                        límite 150
 //   permisos_trabajo  tecnicoUid == yo, estado in [abierto, por_autorizar, autorizado] · estado == por_autorizar  límite 10
 //   ots            rcaRequerido == true                                                                          límite 20
 //   solicitudes_repuestos  tecnicoUid == yo, estado == pendiente · estado == pendiente (Almacén)              límite 10 / 30
@@ -46,12 +48,12 @@
     return x;
   }
   const docs = sn => sn.docs.map(plano);
-  function claveCache() { return 'vtHoy:' + ((window.currentUser && window.currentUser.uid) || '') + ':' + (fbNaveActiva() || '*'); }
+  function claveCache() { return 'vtHoy:' + ((window.currentUser && window.currentUser.uid) || ''); } // sin la nave: ninguna consulta depende de ella
   function leerCache() {
-    try { const c = JSON.parse(sessionStorage.getItem(claveCache()) || 'null'); if (c && c.v === 1 && Date.now() - c.ts < TTL) return c; } catch (e) {}
+    try { const c = JSON.parse(sessionStorage.getItem(claveCache()) || 'null'); if (c && c.v === 2 && Date.now() - c.ts < TTL) return c; } catch (e) {}
     return null;
   }
-  function guardarCache(d) { try { sessionStorage.setItem(claveCache(), JSON.stringify(Object.assign({ v: 1, ts: Date.now() }, d))); } catch (e) {} }
+  function guardarCache(d) { try { sessionStorage.setItem(claveCache(), JSON.stringify(Object.assign({ v: 2, ts: Date.now() }, d))); } catch (e) {} }
 
   // Nombre de técnico del usuario (el mismo que usan Bitácora y Herramientas)
   function yo() { const u = window.currentUserRole || {}; return String(u.tecnico || u.nombre || '').trim(); }
@@ -71,7 +73,12 @@
     const tarea = (k, p, f) => tareas.push(p.then(v => { out[k] = f ? f(v) : v; }).catch(e => { out[k] = null; out.errores.push(k + ': ' + ((e && (e.code || e.message)) || e)); }));
     const mant = [ADM, ENC, SUP, TEC].includes(r);
     if (mant) {
-      tarea('abiertas', col('ots').where('estado', 'in', esSup() ? ['pendiente', 'en_atencion', 'planificada', 'rechazada', 'en_revision'] : ['pendiente', 'en_atencion']).limit(esSup() ? 40 : 20).get(), docs);
+      // (v88) Los avisos se piden aparte, por origen (como en Reportar). Antes compartían el límite con las OTs
+      // de checklist: con muchas pendientes, un aviso de máquina parada podía quedarse sin salir.
+      const avisosEn = (estado, n) => col('ots').where('origen', 'in', ['operador', 'qr']).where('estado', '==', estado).limit(n).get();
+      tarea('avPendientes', avisosEn('pendiente', esSup() ? 60 : 40), docs);
+      tarea('avEnAtencion', avisosEn('en_atencion', 30), docs);
+      if (esSup()) tarea('enCurso', col('ots').where('estado', 'in', ['pendiente', 'planificada', 'rechazada', 'en_revision']).limit(60).get(), docs);
       tarea('rca', col('ots').where('rcaRequerido', '==', true).limit(20).get(), docs);
     }
     // (v82) Encargado y Administrador: correctivos de los últimos 30 días para ver qué equipos fallan seguido
@@ -86,6 +93,11 @@
       if (uid) tarea('misSol', col('solicitudes_repuestos').where('tecnicoUid', '==', uid).where('estado', '==', 'pendiente').limit(10).get(), docs);
       if (yo()) tarea('herr', col('herramientas_asignadas').where('tecnico', '==', yo()).where('aceptada', '==', false).limit(10).get(), docs);
     }
+    // Solo por fecha. Los vencidos por horómetro y los que nunca se han revisado se ven en Checklist.
+    const porRevisar = l => l.filter(e => e.activo !== false && e.checklistProximaFecha && Number(e.checklistFrecuenciaDias) > 0).map(e => ({ id: e.id, nombre: e.nombre, localidad: e.localidad || '', planta: e.planta || '', checklistProximaFecha: e.checklistProximaFecha, criticidad: e.criticidad || '' }));
+    // (v88) Supervisión también ve los vencidos. Va al servidor porque la copia del celular dura 12 h y
+    // seguiría enseñando como vencido lo que otro técnico ya hizo hoy.
+    if (esSup()) tarea('ckDue', col('equipos').where('checklistProximaFecha', '<=', fbHoy()).limit(150).get().then(docs), porRevisar);
     if (r === TEC) {
       // Checklists de hoy / vencidos: la copia del catálogo si está fresca (0 lecturas); si no, solo los equipos que vencen.
       let fresca = false;
@@ -94,7 +106,7 @@
       const p = fresca
         ? col('equipos').get({ source: 'cache' }).then(sn => sn.docs.map(plano).filter(e => e.checklistProximaFecha && e.checklistProximaFecha <= hoy)).catch(() => col('equipos').where('checklistProximaFecha', '<=', hoy).limit(20).get().then(docs))
         : col('equipos').where('checklistProximaFecha', '<=', hoy).limit(20).get().then(docs);
-      tarea('ckDue', p, l => l.filter(e => e.activo !== false).map(e => ({ id: e.id, nombre: e.nombre, localidad: e.localidad || '', planta: e.planta || '', checklistProximaFecha: e.checklistProximaFecha, criticidad: e.criticidad || '' })));
+      tarea('ckDue', p, porRevisar);
     }
     if (esSup()) tarea('porAutorizar', col('permisos_trabajo').where('estado', '==', 'por_autorizar').limit(10).get(), docs);
     if (r === ALM || r === ADM) tarea('almSol', col('solicitudes_repuestos').where('estado', '==', 'pendiente').limit(30).get(), docs);
@@ -139,13 +151,20 @@
     return { txt: T('paraEl', { f: i18n.fmtDate(f, 'dayMonth') }), tono: '' };
   }
 
+  // (v88) "hace 6 días", en días de calendario; '' si el aviso es de hoy
+  const haceDias = o => { const n = -(diasHasta(o.fechaReporte) || 0); return n > 0 ? esc(TN('haceDias', n)) : ''; };
+
+  // Avisos sin cerrar de todas las naves; `abiertasDe` les suma lo demás que supervisión tiene en curso
+  const avisosDe = D => (D.avPendientes || []).concat(D.avEnAtencion || []);
+  const abiertasDe = D => [...new Map(avisosDe(D).concat(D.enCurso || []).map(o => [o.id, o])).values()];
+
   function construir(D) {
     const r = rolDe();
     const cards = [];
     const enNave = x => fbEnNave(x);
-    const abiertas = (D.abiertas || []).filter(enNave);
+    const abiertas = abiertasDe(D).filter(enNave);
     // 1) Avisos abiertos (operador / QR): parada y criticidad A primero
-    const avisos = abiertas.filter(o => ['pendiente', 'en_atencion'].includes(o.estado) && ['operador', 'qr'].includes(o.origen));
+    const avisos = abiertas.filter(fbEsAvisoAbierto);
     const critDe = o => (o.equipoId && fbCriticidadDeEquipo(o.equipoId)) || '';
     avisos.sort((a, b) => (b.maquinaParada === true) - (a.maquinaParada === true) || (critDe(a) === 'A' ? 0 : 1) - (critDe(b) === 'A' ? 0 : 1) || (a.createdAt || 0) - (b.createdAt || 0));
     if (avisos.length) {
@@ -153,7 +172,7 @@
       cards.push({ id: 'avisos', ic: 'siren', tono: grave ? 'danger' : 'warn', titulo: T('c_avisos'), n: avisos.length, score: grave ? 100 : 80, mas: { href: 'bitacora.html#avisos' },
         items: avisos.map(o => ({ href: 'bitacora.html#avisos', t: esc(o.equipoNombre || o.EQUIPO || '—') + ' ' + critBadge(critDe(o)),
           badge: o.maquinaParada === true ? badge('danger', T('parada'), 'stop') : badge('warn', T('falla'), 'alert'),
-          meta: [o.folio ? `<span class="mono">${esc(o.folio)}</span>` : '', o.horaParada ? esc(T('desde', { h: i18n.fmtTime(o.horaParada) })) : '', o.estado === 'en_atencion' ? esc(T('enAtencion', { t: o.asignadoA || '—' })) : ''].filter(Boolean).join(' · '),
+          meta: [o.folio ? `<span class="mono">${esc(o.folio)}</span>` : '', o.horaParada ? esc(T('desde', { h: i18n.fmtDesde(o.fechaReporte, o.horaParada) })) : '', haceDias(o), o.estado === 'en_atencion' ? esc(T('enAtencion', { t: o.asignadoA || '—' })) : ''].filter(Boolean).join(' · '),
           desc: tx(o, 'descripcionFalla') })) });
     }
     // 2) Mis trabajos asignados (vence hoy / atrasado primero)
@@ -168,11 +187,22 @@
     }
     // 3) Checklists de hoy / vencidos (mis naves)
     const ck = (D.ckDue || []).filter(e => fbEquipoEnNave(e)).sort((a, b) => String(a.checklistProximaFecha).localeCompare(String(b.checklistProximaFecha)));
-    if (ck.length) {
+    const crit = e => e.criticidad || fbCriticidadDeEquipo(e.id);
+    const itemCk = e => { const d = diasHasta(e.checklistProximaFecha); return { href: 'checklist.html?equipo=' + encodeURIComponent(e.id), t: esc(e.nombre || '—') + ' ' + critBadge(crit(e)),
+      badge: d < 0 ? badge('danger', TN('vencido', -d)) : badge('warn', T('tocaHoy')), meta: esc(e.localidad || '') }; };
+    if (ck.length && esSup()) {
+      // (v88) Supervisión: cuántos hay vencidos y cuáles van primero (críticos A, luego los más atrasados)
+      const orden = e => ({ A: 0, B: 1, C: 2 }[crit(e)] ?? 3);
+      const venc = ck.filter(e => diasHasta(e.checklistProximaFecha) < 0).sort((a, b) => orden(a) - orden(b)), tocan = ck.length - venc.length;
+      const l = venc.length ? venc : ck, enA = venc.filter(e => crit(e) === 'A').length;
+      const sub = [enA ? TN('ckv_enA', enA) : '', venc.length && tocan ? TN('ckv_hoy', tocan) : ''].filter(Boolean).join(' · ');
+      cards.push({ id: 'ckVencidos', ic: 'clipboard-check', tono: enA ? 'danger' : venc.length ? 'warn' : 'info', titulo: T(venc.length ? 'c_ckVencidos' : 'c_checklists'), n: l.length, score: enA ? 72 : 61, mas: { href: 'checklist.html' },
+        cuerpo: sub ? `<p class="hoy-sub">${esc(sub)}</p>` : '',
+        items: l.map(itemCk) });
+    } else if (ck.length) {
       const venc = ck.some(e => diasHasta(e.checklistProximaFecha) < 0);
       cards.push({ id: 'checklists', ic: 'clipboard-check', tono: venc ? 'warn' : 'info', titulo: T('c_checklists'), n: ck.length, score: venc ? 70 : 60, mas: { href: 'checklist.html' },
-        items: ck.map(e => { const d = diasHasta(e.checklistProximaFecha); return { href: 'checklist.html?equipo=' + encodeURIComponent(e.id), t: esc(e.nombre || '—') + ' ' + critBadge(e.criticidad || fbCriticidadDeEquipo(e.id)),
-          badge: d < 0 ? badge('danger', TN('vencido', -d)) : badge('warn', T('tocaHoy')), meta: esc(e.localidad || '') }; }) });
+        items: ck.map(itemCk) });
     }
     // 4) Mis LOTO abiertos
     const loto = (D.loto || []);
@@ -272,7 +302,9 @@
     const box = document.getElementById('hoy'); if (!box) return;
     _ultimo = D;
     const cards = construir(D);
-    const urgentes = cards.filter(c => c.n != null && !['backlog', 'kpis'].includes(c.id)).reduce((s, c) => s + (c.score >= 60 ? c.n : 0), 0);
+    const fuera = fbAvisosFuera(avisosDe(D)); // (v88) avisos de otra nave
+    // Los checklists vencidos de supervisión no suman al número de la campana: taparían los avisos.
+    const urgentes = fuera.length + cards.filter(c => c.n != null && !['backlog', 'kpis', 'ckVencidos'].includes(c.id)).reduce((s, c) => s + (c.score >= 60 ? c.n : 0), 0);
     if (window.VTShell) VTShell.setBadge(urgentes);
     const naveTxt = typeof fbNaveTexto === 'function' ? (fbNaveActiva() || (fbMisNaves() ? S('misNaves') : S('todasNaves'))) : '';
     const reales = cards.filter(c => !['kpis', 'plan', 'respaldo'].includes(c.id));
@@ -280,7 +312,8 @@
         <button type="button" class="vt-ib" data-hoy="recargar" aria-label="${esc(T('actualizar'))}" title="${esc(T('actualizar'))}">${ic('refresh')}</button></div>`
       + (navigator.onLine === false ? `<div class="hoy-off" role="status">${ic('wifi-off', 'sm')} ${esc(T('offline'))}</div>` : '')
       + (D.errores && D.errores.length ? `<div class="hoy-off" role="status">${ic('alert', 'sm')} ${esc(T('error', { e: D.errores.join(', ') }))}</div>` : '')
-      + (!reales.length ? `<section class="hoy-ok" data-card="alDia">${ic('check-circle', 'xl')}<h2>${esc(T('alDia'))}</h2><p>${esc(T('alDiaSub'))}</p></section>` : '')
+      + fbHtmlAvisosFuera(avisosDe(D))
+      + (!reales.length && !fuera.length ? `<section class="hoy-ok" data-card="alDia">${ic('check-circle', 'xl')}<h2>${esc(T('alDia'))}</h2><p>${esc(T('alDiaSub'))}</p></section>` : '')
       + `<div class="hoy-cards">${cards.map(card).join('')}</div>`
       + `<p class="hoy-ts">${esc(T('actualizado', { t: i18n.fmtRel(D.ts || Date.now()) }))} · <a href="index.html#todo">${esc(T('todo'))}</a></p>`;
     window.__hoy = { cards: cards.map(c => ({ id: c.id, n: c.n, score: c.score })), lecturas: (window.__fbReads || []).reduce((s, x) => s + (x.n || 0), 0) };

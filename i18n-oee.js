@@ -2,7 +2,11 @@
 (window.__i18nPend = window.__i18nPend || []).push(['@frases', 'oee', [
   ['Paros y OEE — Mantenimiento 2026', 'Downtime and OEE — Maintenance 2026', 'Duruşlar ve OEE — Bakım 2026'], ['Paros y OEE', 'Downtime and OEE', 'Duruşlar ve OEE'],
   ['Ahora', 'Now', 'Şimdi'], ['Turno', 'Shift', 'Vardiya'], ['Historial', 'History', 'Geçmiş'], ['Período', 'Period', 'Dönem'],
-  ['Registrar paro', 'Log a stop', 'Duruş kaydet'], ['Corregir paro', 'Correct stop', 'Duruşu düzelt'], ['Paros abiertos', 'Open stops', 'Açık duruşlar'],
+  ['Registrar paro', 'Log a stop', 'Duruş kaydet'], ['Corregir paro', 'Correct stop', 'Duruşu düzelt'], ['Máquinas paradas ahora', 'Machines stopped now', 'Şu anda duran makineler'],
+  // (v88) máquinas paradas por falla (avisos)
+  ['No hay paros abiertos.', 'No open stops.', 'Açık duruş yok.'], ['No hay paros abiertos. Las máquinas paradas por falla se ven en Mis reportes.', 'No open stops. Machines stopped by a breakdown are listed in My reports.', 'Açık duruş yok. Arıza nedeniyle duran makineler Raporlarım bölümündedir.'],
+  ['No se pudo leer si hay máquinas paradas por falla: {e}', 'Could not check for machines stopped by a breakdown: {e}', 'Arıza nedeniyle duran makineler okunamadı: {e}'],
+  ['{n} avisos', '{n} alerts', '{n} uyarı'], ['nadie la ha tomado', 'nobody has taken it', 'henüz kimse üstlenmedi'], ['Ver aviso', 'View alert', 'Uyarıyı gör'],
   ['Anota cuando la máquina se detiene por algo que no es una falla: falta de material, cambio de producto, comida… Si la máquina se dañó, repórtala como falla en', 'Log it when the machine stops for something that is not a breakdown: no material, product changeover, lunch… If the machine broke down, report it as a failure in', 'Makine arıza dışı bir nedenle durduğunda kaydedin: malzeme yok, ürün değişimi, yemek… Makine arızalandıysa şuradan arıza olarak bildirin:'],
   ['Reportar', 'Report', 'Bildir'], [': ese tiempo entra solo.', ': that time is counted automatically.', ': o süre otomatik sayılır.'],
   ['No hay máquinas paradas ahora.', 'No machines are stopped right now.', 'Şu anda duran makine yok.'], ['desde', 'since', 'başlangıç'], ['Terminó', 'Ended', 'Bitti'], ['Empezó', 'Started', 'Başladı'],
